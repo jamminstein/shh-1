@@ -45,7 +45,7 @@ MASTER low. This is a hobby firmware, not a medical device.
 
 **0.1, never yet on a real FM-1.** It is built for the device (`build/shh1.fwsc`, 47 KB of app, every one of the
 build's checks passes), it runs in the [FM-1 emulator](https://github.com/joakimeriksson/fm1-emu) (boot, screen,
-sound), and 52 tests listen to it on a computer (`tests/shh_test.py`). The platform under it is Dinghy 0.6.1, which
+sound), and 54 tests listen to it on a computer (`tests/shh_test.py`). The platform under it is Dinghy 0.6.1, which
 runs on the device. What only hardware can tell: how it sounds through the FM-1's small speaker, and whether the
 backlight switch (`fm1_lcd_backlight`, the one thing SHH-1 adds to the hardware layer) behaves.
 
@@ -55,7 +55,7 @@ backlight switch (`fm1_lcd_backlight`, the one thing SHH-1 adds to the hardware 
 tools/get_toolchain.sh              # JieLi's clang for the chip, to ~/.jieli/toolchain (once)
 ./build.sh                          # Linux, or a Mac whose Docker can mount this folder
 tools/build_in_docker.sh            # a Mac whose Docker cannot (colima): everything inside one container
-python3 tests/shh_test.py           # the 52 tests of SHH-1 itself (numpy, Pillow)
+python3 tests/shh_test.py           # the 54 tests of SHH-1 itself (numpy, Pillow)
 sh tests/run_tests.sh               # those, and Dinghy's tests of the platform, on the package just built
 tests/run_host.sh                   # run it on this computer: build/host/shh1.wav and its screens
 python3 tools/gen_sprites.py        # redraw the pendants (firmware/gen/shh_sprites.h; rsvg-convert)
