@@ -17,6 +17,8 @@
  *   fm1_lcd_wait()             SPI done (or timeout, counted), pending cleared
  *   fm1_lcd_done()             1: the SPI transfer is done (fm1_lcd_wait still clears it; lcd.c: LCD_IDLE meanwhile)
  *   fm1_lcd_deselect()         CS high
+ *   fm1_lcd_backlight(on)      the backlight on / off (FM-1; the SMK-37 Pro's is always on). SHH-1's: a dark
+ *                              screen for a bedroom
  * SMK-37 Pro only:
  *   fm1_padled_send(p, n)      LCD deselected and idle: SPI1 to PC10 at BAUD 8, DMA n bytes
  *                              (then fm1_lcd_wait, then fm1_padled_done)
@@ -104,6 +106,21 @@ static void fm1_lcd_wait(void)
 }
 
 FM1_INLINE void fm1_lcd_deselect(void) { FM1_LCD_CS_OUT |= FM1_LCD_CS; }
+
+/* PA2, active low. Port A's other pins are written from interrupts too: no interrupt between the read and the write. */
+FM1_INLINE void fm1_lcd_backlight(int on)
+{
+#if BOARD_SMK37
+    (void)on;
+#else
+    fm1_irq_off();
+    if (on)
+        FM1_LCD_PA_OUT &= ~FM1_LCD_BL;
+    else
+        FM1_LCD_PA_OUT |= FM1_LCD_BL;
+    fm1_irq_on();
+#endif
+}
 
 FM1_INLINE void fm1_lcd_send_cmd(uint8_t c)
 {
