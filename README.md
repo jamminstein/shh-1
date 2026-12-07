@@ -9,7 +9,7 @@ pendants (a star, a teddy, a moon, a duck, a cloud) that swing each at its own s
 lullaby that never comes round the same way twice. The keys are for the moments when it takes a little more: a
 xylophone with no wrong notes.
 
-<p align="center"><img src="docs/screen.png" width="240" alt="SHH-1's screen: a mobile with five sleeping pendants, under it noise 7, tone soft, mobile 4, sleep night"></p>
+<p align="center"><img src="docs/mobile.gif" width="240" alt="SHH-1's screen: a mobile of five sleeping pendants swinging, one lighting up as it chimes; under it noise 7, tone soft, mobile 4, sleep night"></p>
 
 ## The panel
 
