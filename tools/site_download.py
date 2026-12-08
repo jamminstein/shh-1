@@ -18,6 +18,7 @@ import argparse
 import gzip
 import hashlib
 import io
+import os
 import platform
 import re
 import subprocess
@@ -111,8 +112,14 @@ It is the tree at commit {commit}. Build it (its README.md says how) and you get
 """
 
 
-def sh(*cmd, **kw):
-    return subprocess.run(cmd, cwd=ROOT, check=True, capture_output=True, text=True, **kw).stdout
+SDK = Path(os.environ.get("AC79_SDK") or Path.home() / "fw-AC79_AIoT_SDK")        # as build.sh looks for it
+if not SDK.is_dir():
+    SDK = Path.home() / ".jieli" / "ac79-sdk"                                     # (or just its three files)
+
+
+def sh(*cmd):
+    return subprocess.run(cmd, cwd=ROOT, check=True, capture_output=True, text=True,
+                          env=dict(os.environ, AC79_SDK=str(SDK))).stdout
 
 
 def build(version):
