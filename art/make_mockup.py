@@ -1,22 +1,27 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""SHH-1 as an object, floating: the case of art/make_render.py with knobs, keys, buttons and a screen that stand up
-from it, lit and photographed in Blender. The picture has no background.
+"""SHH-1 as the object it is, floating: an FM-1 (cream case, blue silicone keys and buttons, black knobs, a small
+screen behind black glass) with SHH-1 on its screen, built in Blender from the measures of art/fm1_panel.py, lit and
+photographed. The picture has no background. It is a model, not a photograph: nothing in it is copied from one.
 
-    blender -b --factory-startup -P art/make_mockup.py -- DECALS.png LCD.png OUT.png [--width 2400] [--samples 256]
+    blender -b --factory-startup -P art/make_mockup.py -- PANEL.png LCD.png OUT.png [--width 2400] [--samples 256]
 
-DECALS.png is `make_render.py --decals` (what is printed and stuck on the case, 1588 x 1006 drawing units), LCD.png
-the screen as the firmware draws it. Every measure below is in the drawing's units, read off make_render.py: if a
-control moves there, move it here.
+PANEL.png is `fm1_panel.py`'s drawing of what is printed on the machine, LCD.png the screen as the firmware draws it.
+What a picture from above cannot tell is a guess, and is said so where it is set: how thick the case is, how high
+the knobs and keys stand.
 """
 import math
+import os
 import sys
 
 import bmesh
 import bpy
 from mathutils import Vector
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import fm1_panel as fm1  # noqa: E402
+
 argv = sys.argv[sys.argv.index("--") + 1:]
-DECALS, LCD, OUT = argv[:3]
+PANEL, LCD, OUT = argv[:3]
 
 
 def option(name, default):
@@ -25,11 +30,11 @@ def option(name, default):
 
 WIDTH, SAMPLES = option("--width", 2400), option("--samples", 256)
 
-S = 0.01                                    # one drawing unit, in Blender's
-BODY = (20, 22, 1588, 1006, 46)             # the case in the drawing: x, y, width, height, corner
-CX, CY = BODY[0] + BODY[2] / 2, BODY[1] + BODY[3] / 2
-THICK = 132                                 # how thick the case is
-BED, WELL = 9, 5                            # how deep the keys' bed and the buttons' wells are
+S = 15.88 / fm1.W                           # one unit of the panel, in Blender's: the case is 15.88 wide
+CX, CY = fm1.W / 2, fm1.H / 2
+THICK = 104                                 # (guessed) how thick the case is
+SHEET = 3                                   # how far under the case's top the silicone's sheet lies
+KEY_UP, BUTTON_UP, KNOB_UP = 12, 10, 50     # (guessed) how far keys, buttons and knobs stand above the case's top
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
@@ -38,7 +43,7 @@ scene.collection.children.link(things)
 
 
 def P(x, y, z=0.0):
-    """A point of the drawing (x right, y down), z above the case's top."""
+    """A point of the panel (x right, y down), z above the case's top."""
     return Vector(((x - CX) * S, (CY - y) * S, z * S))
 
 
@@ -50,7 +55,7 @@ def colour(hex_, a=1.0):
     return (*(lin(int(hex_[i:i + 2], 16)) for i in (1, 3, 5)), a)
 
 
-# ---- outlines, in the drawing ------------------------------------------------
+# ---- outlines, on the panel --------------------------------------------------
 
 def rrect(x, y, w, h, r, seg=10):
     """A rounded rectangle. Its straight sides are cut into pieces no longer than twice a piece of its corners: a
@@ -71,22 +76,27 @@ def rrect(x, y, w, h, r, seg=10):
     return pts
 
 
+def grown(box, by):
+    x, y, w, h, r = box
+    return x - by, y - by, w + 2 * by, h + 2 * by, r + by
+
+
 def circle(cx, cy, r, n=96):
     return [(cx + r * math.cos(2 * math.pi * k / n), cy + r * math.sin(2 * math.pi * k / n)) for k in range(n)]
 
 
-def gear(cx, cy, r, teeth=36, depth=3.2):
-    """A knob's grip: a circle with flutes."""
+def fluted(cx, cy, r, flutes, deep, per=8):
+    """A knob's grip: a circle with round grooves down it, and an edge between each two."""
     pts = []
-    for k in range(teeth):
-        for f, rr in ((0.0, r), (0.42, r), (0.56, r - depth), (0.86, r - depth)):
-            a = 2 * math.pi * (k + f) / teeth
-            pts.append((cx + rr * math.cos(a), cy + rr * math.sin(a)))
+    for k in range(flutes * per):
+        a = 2 * math.pi * k / (flutes * per)
+        rr = r - deep * abs(math.sin(flutes * a / 2))
+        pts.append((cx + rr * math.cos(a), cy + rr * math.sin(a)))
     return pts
 
 
 def turned(pts, cx, cy, deg):
-    """Turned clockwise, as the drawing's rotate()."""
+    """Turned clockwise, as seen from above."""
     c, s = math.cos(math.radians(deg)), math.sin(math.radians(deg))
     return [(cx + (x - cx) * c - (y - cy) * s, cy + (x - cx) * s + (y - cy) * c) for x, y in pts]
 
@@ -130,6 +140,7 @@ def weighted(ob):
     """Flat faces stay flat beside a rounded rim."""
     m = ob.modifiers.new("normals", "WEIGHTED_NORMAL")
     m.keep_sharp, m.weight = True, 100
+    return ob
 
 
 def cut(ob, outline, depth, name):
@@ -158,22 +169,20 @@ def picture(path, space="sRGB"):
     return img
 
 
-def printed(name, img, rough, sides=None):
-    """Plastic with DECALS laid on it from above. `sides`: the colour of whatever does not face up (a button's flanks)."""
-    mat = plastic(name, "#f6f5f2", rough)
+def printed(name, img, rough, sides):
+    """Something with PANEL laid on it from above. `sides`: the colour of whatever does not face up (a key's flanks,
+    the case's walls)."""
+    mat = plastic(name, sides, rough)
     nt = mat.node_tree
     bsdf = nt.nodes["Principled BSDF"]
     coord = nt.nodes.new("ShaderNodeTexCoord")
     where = nt.nodes.new("ShaderNodeMapping")
     where.inputs["Location"].default_value = (0.5, 0.5, 0.0)
-    where.inputs["Scale"].default_value = (1 / (BODY[2] * S), 1 / (BODY[3] * S), 1.0)
+    where.inputs["Scale"].default_value = (1 / (fm1.W * S), 1 / (fm1.H * S), 1.0)
     tex = nt.nodes.new("ShaderNodeTexImage")
     tex.image, tex.extension, tex.interpolation = img, "EXTEND", "Cubic"
     nt.links.new(coord.outputs["Object"], where.inputs["Vector"])
     nt.links.new(where.outputs["Vector"], tex.inputs["Vector"])
-    if sides is None:
-        nt.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
-        return mat
     up = nt.nodes.new("ShaderNodeSeparateXYZ")
     nt.links.new(coord.outputs["Normal"], up.inputs["Vector"])
     top = nt.nodes.new("ShaderNodeMath")
@@ -202,69 +211,56 @@ def lit_glass(name, img):
     return mat
 
 
-decals = picture(DECALS)
-CASE = printed("case", decals, 0.46)
-BUTTON = printed("button", decals, 0.4, sides="#efeeea")
-SEAM = plastic("seam", "#b9b7b2", 0.6)
-GRIP = plastic("knob grip", "#cbc9c4", 0.5)
-CAP = plastic("knob cap", "#f3f2ee", 0.34)
-MARK = plastic("knob mark", "#86847f", 0.5)
-WHITE_KEY = plastic("white key", "#f9f8f5", 0.3)
-GREY_KEY = plastic("grey key", "#c4c2bd", 0.34)
-WHITE_LINE = plastic("white key line", "#d9d7d2", 0.5)
-GREY_LINE = plastic("grey key line", "#e2e0dc", 0.5)
-BEZEL = plastic("bezel", "#1b1c1f", 0.1, coat=1.0)
+panel = picture(PANEL)
+CASE = printed("case", panel, 0.42, fm1.CREAM)
+SILICONE = printed("silicone", panel, 0.62, fm1.BLUE)
+UNDER = plastic("under the silicone", "#16202f", 0.7)
+KNOB = plastic("knob", "#131314", 0.32)
+POINTER = plastic("pointer", "#f4f4f1", 0.4)
+BEZEL = plastic("bezel", "#0a0a0b", 0.08, coat=1.0)
 GLASS = lit_glass("screen", picture(LCD))
 
-# ---- the case ------------------------------------------------------------------
-case = solid("case", rrect(*BODY, seg=20), -THICK, 0, CASE)
-rounded(case, 15, 6)
-cut(case, rrect(45, 716, 1538, 300, 44, seg=16), BED, "bed")
-cut(case, rrect(66, 497, 329, 80, 18), WELL, "oct well")
-cut(case, rrect(1139, 287, 457, 201, 20), WELL, "button well")
-rounded(case, 2.2, 3)
+# ---- the case, and the three places where silicone comes through it ------------
+case = solid("case", rrect(0, 0, fm1.W, fm1.H, fm1.CORNER, seg=24), -THICK, 0, CASE)
+rounded(case, 15, 8)
+PADS = (("keys", fm1.BED), ("buttons", fm1.PAD), ("oct", fm1.OCT_PAD))
+for name, box in PADS:
+    cut(case, rrect(*grown(box, 1.6), seg=14), SHEET + 7, name + " opening")
+rounded(case, 1.4, 3)
 weighted(case)
-solid("seam", rrect(BODY[0] - 0.4, BODY[1] - 0.4, BODY[2] + 0.8, BODY[3] + 0.8, BODY[4] + 0.4, seg=20), -THICK * 0.58,
-      -THICK * 0.58 + 2.2, SEAM, smooth=False)          # where the two halves of the case meet
+for name, box in PADS:
+    solid(name + " under", rrect(*grown(box, 1.6), seg=14), -SHEET - 6.5, -SHEET - 2, UNDER, smooth=False)
+    weighted(solid(name + " sheet", rrect(*box, seg=14), -SHEET - 6, -SHEET, SILICONE, bevel=1.2, seg=2))
 
-# ---- knobs: MASTER is turned well down, as it should be ---------------------------
-KNOBS = [(143, 178, 58, -128), (320, 178, 58, 0), (143, 380, 58, 0), (320, 380, 58, 0)] + \
-        [(cx, 160, 47, 0) for cx in (1189, 1306, 1422, 1539)]
-for n, (cx, cy, r, ang) in enumerate(KNOBS):
-    tall = 78 if r > 50 else 66
-    solid(f"grip {n}", turned(gear(cx, cy, r), cx, cy, ang), -1, tall * 0.44, GRIP, bevel=1.6, seg=2, smooth=False)
-    weighted(solid(f"cap {n}", circle(cx, cy, r - 12), -1, tall, CAP, bevel=5, seg=5))
-    mark = rrect(cx - 2.5, cy - (r - 17), 5, 20, 2.5, seg=4)
-    solid(f"mark {n}", turned(mark, cx, cy, ang), tall - 1, tall + 0.5, MARK, smooth=False)
+# ---- knobs: a foot, a fluted grip; MASTER is a finer one with a pointer, turned well down, as it should be ------
+for n, (name, cx, cy, kind) in enumerate(fm1.KNOBS):
+    weighted(solid(f"foot {n}", circle(cx, cy, fm1.FLANGE_R, 72), 0, 6, KNOB, bevel=2, seg=3))
+    grip = fluted(cx, cy, fm1.KNOB_R, 20, 2.9) if kind == "encoder" else fluted(cx, cy, fm1.KNOB_R, 46, 1.3, per=4)
+    solid(f"grip {n}", grip, 5, KNOB_UP, KNOB, bevel=1.0, seg=2)
+    if kind == "pot":
+        mark = turned(rrect(cx - 2.6, cy - 20, 5.2, 15, 2.6, seg=4), cx, cy, -128)
+        solid(f"pointer {n}", mark, KNOB_UP - 0.5, KNOB_UP + 0.7, POINTER, smooth=False)
 
-# ---- buttons ---------------------------------------------------------------------
-for x in (80, 238):
-    weighted(solid(f"oct {x}", rrect(x, 509, 142, 56, 10), -WELL - 1, 7, BUTTON, bevel=3, seg=3))
-for y in (299, 396):
-    for x in (1151, 1225, 1298, 1372, 1445, 1519):
-        weighted(solid(f"button {x} {y}", rrect(x, y, 64, 80, 10), -WELL - 1, 7, BUTTON, bevel=3, seg=3))
+# ---- buttons and keys: lumps of the silicone's sheet --------------------------------
+for name, x, y, w, h in fm1.OCT:
+    weighted(solid(name, rrect(x, y, w, h, 10), -SHEET - 1, BUTTON_UP, SILICONE, bevel=5, seg=5))
+for name, x, y in fm1.BUTTONS:
+    weighted(solid(name, rrect(x, y, fm1.BUTTON_W, fm1.BUTTON_H, fm1.BUTTON_R), -SHEET - 1, BUTTON_UP, SILICONE,
+                   bevel=5.5, seg=5))
+for i, (cx, top, tall, *_) in enumerate(fm1.LOW + fm1.HIGH):
+    pill = rrect(cx - fm1.KEY_W / 2, top, fm1.KEY_W, tall, fm1.KEY_W / 2, seg=14)
+    weighted(solid(f"key {i}", pill, -SHEET - 1, KEY_UP, SILICONE, bevel=6.5, seg=6))
 
-# ---- the screen --------------------------------------------------------------------
-weighted(solid("bezel", rrect(449, 35, 654, 653, 32, seg=12), -4, 3, BEZEL, bevel=2, seg=3))
+# ---- the screen: black glass, the display alight in its middle ------------------------
+weighted(solid("bezel", rrect(*fm1.BEZEL, seg=14), -3, 1.6, BEZEL, bevel=1.3, seg=3))
+x, y, w, h = fm1.LCD
 lcd = bpy.data.meshes.new("lcd")
-lcd.from_pydata([P(472, 668, 3.1), P(1082, 668, 3.1), P(1082, 58, 3.1), P(472, 58, 3.1)], [], [(0, 1, 2, 3)])
+lcd.from_pydata([P(x, y + h, 1.7), P(x + w, y + h, 1.7), P(x + w, y, 1.7), P(x, y, 1.7)], [], [(0, 1, 2, 3)])
 uv = lcd.uv_layers.new(name="uv")
 for loop, co in zip(lcd.loops, ((0, 0), (1, 0), (1, 1), (0, 1))):
     uv.data[loop.index].uv = co
 lcd.materials.append(GLASS)
 things.objects.link(bpy.data.objects.new("lcd", lcd))
-
-
-# ---- keys ------------------------------------------------------------------------
-def key(name, cx, y, h, mat, line):
-    weighted(solid(name, rrect(cx - 39, y, 78, h, 39, seg=14), -BED - 1, 17, mat, bevel=9, seg=6))
-    solid(name + " line", rrect(cx - 2, y + 30, 4, h - 60, 2, seg=4), 16.6, 17.25, line, smooth=False)
-
-
-for cx in (165, 258, 351, 536, 628, 814, 906, 999, 1184, 1277, 1462):
-    key(f"grey key {cx}", cx, 733, 118, GREY_KEY, GREY_LINE)
-for i in range(16):
-    key(f"white key {i}", round(119 + i * 92.6, 1), 868, 132, WHITE_KEY, WHITE_LINE)
 
 # ---- it floats: everything hangs from one point, tipped a little -------------------
 hold = bpy.data.objects.new("hold", None)
@@ -301,7 +297,7 @@ cam_data = bpy.data.cameras.new("camera")
 cam_data.lens, cam_data.sensor_width = 110, 36
 cam = bpy.data.objects.new("camera", cam_data)
 scene.collection.objects.link(cam)
-elev, azim, dist = math.radians(56), math.radians(-90), 62
+elev, azim, dist = math.radians(64), math.radians(-90), 62       # (high enough to read the names over the knobs)
 cam.location = (dist * math.cos(elev) * math.cos(azim), dist * math.cos(elev) * math.sin(azim), dist * math.sin(elev))
 cam.rotation_euler = (Vector((0, 0, -0.4)) - cam.location).to_track_quat("-Z", "Y").to_euler()
 scene.camera = cam

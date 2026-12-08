@@ -85,7 +85,8 @@ firmware/gen/shh_sprites.h  the pendants (tools/gen_sprites.py draws them)
 tests/shh_test.py           what a night with it should sound and look like
 firmware/src/platform.c     Dinghy's plumbing: boot, USB, MIDI, updates, storage. Not SHH-1's
 docs/                       Dinghy's documentation of that platform (API.md, RULES.md)
-art/                        the render above (make_render.py), and SHH-1 as an object, afloat (make_mockup.py: Blender)
+art/                        the render above (make_render.py), and SHH-1 on the machine as it really looks, afloat
+                            (fm1_panel.py: an FM-1's measures and lettering; make_mockup.py: Blender)
 ```
 
 ## Thanks

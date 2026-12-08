@@ -10,7 +10,8 @@ firmware itself so the page cannot drift from the machine:
     img/shh-1.webp, img/shh-1-900.webp, img/og.jpg   the render with the screen as it is now, and its controls
                                      named for what they do here (art/make_render.py --site): on the page
                                      SHH-1 is a white noise machine and nothing else
-    img/shh-1-float.webp, img/shh-1-float-1000.webp   the same machine as an object, afloat, with no background
+    img/shh-1-float.webp, img/shh-1-float-1000.webp   the machine as the object it really is (an FM-1, measured
+                                     in art/fm1_panel.py), this screen on it, afloat with no background
                                      (art/make_mockup.py: Blender)
 
     python3 tools/site_assets.py [--out ../shh]       (needs numpy, Pillow, cc, ffmpeg, Google Chrome, Blender)
@@ -132,16 +133,21 @@ def notes(exe, work, out):
     return {"bells": where[:5], "bars": bars}, float(np.abs(mono).max())
 
 
-def drawn(work, name, size, *flags):
-    """art/make_render.py's drawing as the page shows it (--site), at twice its size: drawn by headless Chrome, as
-    art/shh-1-render.png was. Returns the PNG's path."""
-    svg, png = (work / f"{name}.svg").resolve(), (work / f"{name}.png").resolve()
-    subprocess.run([sys.executable, str(ROOT / "art" / "make_render.py"), str(svg), "--site", *flags], check=True,
-                   capture_output=True)
-    subprocess.run([CHROME, "--headless=new", "--disable-gpu", "--hide-scrollbars", "--force-device-scale-factor=2",
+def shot(svg, png, size, times=2):
+    """An SVG as headless Chrome draws it, `times` its size."""
+    subprocess.run([CHROME, "--headless=new", "--disable-gpu", "--hide-scrollbars", f"--force-device-scale-factor={times}",
                     f"--window-size={size[0]},{size[1]}", f"--screenshot={png}", svg.as_uri()], check=True,
                    capture_output=True)
     return png
+
+
+def drawn(work, name, size):
+    """art/make_render.py's drawing as the page shows it (--site), at twice its size, as art/shh-1-render.png was.
+    Returns the PNG's path."""
+    svg, png = (work / f"{name}.svg").resolve(), (work / f"{name}.png").resolve()
+    subprocess.run([sys.executable, str(ROOT / "art" / "make_render.py"), str(svg), "--site"], check=True,
+                   capture_output=True)
+    return shot(svg, png, size)
 
 
 def lit(screen):
@@ -152,13 +158,16 @@ def lit(screen):
 
 
 def mockup(work, out, screen):
-    """SHH-1 as an object, afloat: Blender models it from the same drawing (art/make_mockup.py) and photographs it
-    with nothing behind. Cut to the machine and saved with its transparency."""
-    decals = drawn(work, "decals-site", (1588, 1006), "--decals")
+    """SHH-1 as the object it is, afloat: Blender builds an FM-1 from its measures (art/fm1_panel.py, whose drawing
+    of what is printed on the machine goes on the model), puts this screen on it and photographs it with nothing
+    behind (art/make_mockup.py). Cut to the machine and saved with its transparency."""
+    svg, panel = (work / "fm1-panel.svg").resolve(), (work / "fm1-panel.png").resolve()
     lcd, png = (work / "lcd.png").resolve(), (work / "float.png").resolve()
-    lit(screen).save(lcd)
+    subprocess.run([sys.executable, str(ROOT / "art" / "fm1_panel.py"), str(svg)], check=True, capture_output=True)
+    shot(svg, panel, (1159, 695), times=3)
+    screen.resize((1200, 1200), Image.NEAREST).save(lcd)
     subprocess.run([BLENDER, "-b", "--factory-startup", "-P", str(ROOT / "art" / "make_mockup.py"), "--",
-                    str(decals), str(lcd), str(png)], check=True, capture_output=True)
+                    str(panel), str(lcd), str(png)], check=True, capture_output=True)
     im = Image.open(png).convert("RGBA")
     x0, y0, x1, y1 = im.getbbox()
     im = im.crop((x0 - 8, y0 - 8, x1 + 8, y1 + 8))
