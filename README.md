@@ -4,6 +4,8 @@
 
 **A firmware that turns the M-VAVE FM-1 pocket synth into a baby's noise machine. Mostly an excuse to buy one.**
 
+Its page, which plays it and has the built package to download: <https://jamminstein.github.io/shh/>
+
 Switch it on and it plays by itself: a soft noise that breathes like a slow "shh", and over it a mobile of five
 pendants (a star, a teddy, a moon, a duck, a cloud) that swing each at its own slow pace and chime, quietly, a
 lullaby that never comes round the same way twice. The keys are for the moments when it takes a little more: a
@@ -65,7 +67,7 @@ tests/run_host.sh                   # run it on this computer: build/host/shh1.w
 python3 tools/gen_sprites.py        # redraw the pendants (firmware/gen/shh_sprites.h; rsvg-convert)
 python3 tools/demo_film.py          # film it: docs/shh-1-demo.mp4 and the pictures of this page (ffmpeg)
 python3 tools/site_assets.py        # the landing page's sounds and pictures, into ../shh (ffmpeg, Chrome, Blender)
-python3 tools/site_download.py 0.2   # the landing page's download: the release package and this source, together
+python3 tools/site_download.py 0.2   # the landing page's download: the release package and how to install it
 ```
 
 Three files of the JieLi AC79 SDK go into the package (`uboot.boot`, `cfg_tool.bin`, `cfg/eq_cfg_hw.bin` of

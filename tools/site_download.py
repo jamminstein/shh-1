@@ -2,20 +2,18 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """SHH-1's download, as its landing page offers it (the folder ../shh, https://jamminstein.github.io/shh/):
 
-    download/shh-1-X.Y.zip              the package for the FM-1 (shh1-X.Y.fwsc), how to install it (README.txt),
-                                        the licence and the changelog
-    download/shh-1-X.Y-source.tar.gz    the source it was built from: this repository at the commit built, without
-                                        CLAUDE.md (working notes) and the film (3 MB that build nothing)
+    download/shh-1-X.Y.zip      the package for the FM-1 (shh1-X.Y.fwsc), how to install it (README.txt), the
+                                licence and the changelog
     download/SHA256SUMS
 
-The GPL lets nobody be handed the package without a way to its source from the same place: so the two are written
-together, always, and from a clean tree (what is built is what is archived). Run twice on one commit, it writes
-the same bytes twice.
+The GPL lets nobody be handed the package without a way to its source: README.txt names this repository
+(https://github.com/jamminstein/shh-1, public) and the commit the package was built from. So it is built from a
+clean tree, and that commit has to be pushed before the page is. Run twice on one commit, it writes the same bytes
+twice.
 
     python3 tools/site_download.py X.Y [--out ../shh]      (needs Docker on a Mac, cc, git)
 """
 import argparse
-import gzip
 import hashlib
 import io
 import os
@@ -28,8 +26,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-LEFT_OUT = ["CLAUDE.md", "docs/shh-1-demo.mp4"]
 PAGE = "https://jamminstein.github.io/shh/"
+SOURCE = "https://github.com/jamminstein/shh-1"
 
 NOTES = """\
 SHH-1 {version}
@@ -66,8 +64,9 @@ Connect the FM-1 to a computer by USB and switch it on. Then either
 
     python3 tools/fm1_install.py shh1-{version}.fwsc
 
-with the installer that is in the source (it needs Python 3 and mido with python-rtmidi), or one of the web
-installers for FM-1 firmware that take a .fwsc file. Afterwards the FM-1 reports the identity {identity}.
+with the installer that is in the source (see the end of this file; it needs Python 3 and mido with
+python-rtmidi), or one of the web installers for FM-1 firmware that take a .fwsc file. Afterwards the FM-1 reports
+the identity {identity}.
 
   shh1-{version}.fwsc   {size} bytes
   SHA-256           {sha}
@@ -104,11 +103,12 @@ SHH-1 is free software under the GNU General Public License, version 3 only (the
 Dinghy by zvenson, which stands on Felucca by Leo Kuroshita (Hugelton Instruments) as SLOOP (isod89) carries
 it: LICENSING.md says who made what.
 
-The complete source of this build is shh-1-{version}-source.tar.gz, where this file came from:
+The complete source of this build is the repository {source}
+at the commit it was built from:
 
-    {page}download/shh-1-{version}-source.tar.gz
+    {source}/tree/{commit}
 
-It is the tree at commit {commit}. Build it (its README.md says how) and you get this package.
+Build that (its README.md says how) and you get this very package, byte for byte.
 """
 
 
@@ -169,7 +169,7 @@ def main():
     if r.returncode:                                                      # (the tests pass, or nothing is written)
         sys.exit(r.stderr)
     tests = int(re.search(r"Ran (\d+) tests", r.stderr)[1])
-    notes = NOTES.format(version=a.version, page=PAGE, identity=identity, size=len(data), commit=commit, tests=tests,
+    notes = NOTES.format(version=a.version, page=PAGE, source=SOURCE, identity=identity, size=len(data), commit=commit, tests=tests,
                          sha=hashlib.sha256(data).hexdigest())
 
     out = a.out / "download"
@@ -186,18 +186,12 @@ def main():
             z.writestr(info, content)
     (out / f"{name}.zip").write_bytes(buf.getvalue())
 
-    tar = subprocess.run(["git", "archive", "--format=tar", f"--prefix={name}/", commit, "--", ".",
-                          *(f":(exclude){p}" for p in LEFT_OUT)], cwd=ROOT, check=True, capture_output=True).stdout
-    buf = io.BytesIO()
-    with gzip.GzipFile(filename="", mode="wb", fileobj=buf, compresslevel=9, mtime=0) as g:
-        g.write(tar)
-    (out / f"{name}-source.tar.gz").write_bytes(buf.getvalue())
-
-    files = [out / f"{name}.zip", out / f"{name}-source.tar.gz"]
+    files = [out / f"{name}.zip"]
     (out / "SHA256SUMS").write_text("".join(f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}\n" for p in files))
     for p in files:
         print(f"{p.stat().st_size:9d}  {p.relative_to(a.out)}")
-    print(f"identity {identity}, commit {commit[:7]}, {tests} host tests; the page's download section names these files and sizes")
+    print(f"identity {identity}, commit {commit[:7]}, {tests} host tests. Push this commit before the page: its "
+          "download section names this file and its size")
 
 
 if __name__ == "__main__":
