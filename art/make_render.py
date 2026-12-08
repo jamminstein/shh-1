@@ -2,10 +2,14 @@
 
 Layout follows the FM-1 panel as FM-x draws it (reference crop, 1628 x 1052).
 
-    python3 art/make_render.py OUT.svg [--site]
+    python3 art/make_render.py OUT.svg [--site] [--decals]
 
 --site is the picture on the landing page, where SHH-1 is a white noise machine and nothing else: each control is
 named for what it does on SHH-1 (firmware/src/shh1.c), and the ones that do nothing there are left bare.
+
+--decals is what is printed and stuck on the top of the case, and nothing that stands up from it: the legends, the
+stickers, the colours of the recesses and of the buttons' tops, with no light and no shadow drawn in. Just the case
+(1588 x 1006). art/make_mockup.py lays it on the model, whose knobs, keys and screen are real.
 """
 import math
 import random
@@ -14,6 +18,8 @@ import sys
 random.seed(11)
 W, H = 1800, 1300
 OX, OY = 86, 112
+BODY = (20, 22, 1588, 1006, 46)             # the case in the drawing: x, y, width, height, corner
+DECALS = "--decals" in sys.argv[2:]
 
 MONO = "'SF Mono','Menlo','DejaVu Sans Mono',monospace"
 ROUND = "'Arial Rounded MT Bold','SF Pro Rounded','Helvetica Neue',sans-serif"
@@ -21,7 +27,11 @@ ROUND = "'Arial Rounded MT Bold','SF Pro Rounded','Helvetica Neue',sans-serif"
 o = []
 A = o.append
 
-A(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}">')
+if DECALS:
+    A(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{OX + BODY[0]} {OY + BODY[1]} {BODY[2]} {BODY[3]}" '
+      f'width="{BODY[2]}" height="{BODY[3]}">')
+else:
+    A(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}">')
 A('''<defs>
 <radialGradient id="bg" cx="50%" cy="38%" r="75%">
   <stop offset="0" stop-color="#ffffff"/><stop offset=".55" stop-color="#f6f5f3"/><stop offset="1" stop-color="#e6e5e2"/>
@@ -76,14 +86,18 @@ A('''<defs>
 </filter>
 </defs>''')
 
-A(f'<rect width="{W}" height="{H}" fill="url(#bg)"/>')
+if not DECALS:
+    A(f'<rect width="{W}" height="{H}" fill="url(#bg)"/>')
 A(f'<g transform="translate({OX},{OY})">')
 
 # ---- body -------------------------------------------------------------
-A('<rect x="52" y="86" width="1524" height="980" rx="70" fill="#3a3731" opacity=".24" filter="url(#floor)"/>')
-A('<rect x="20" y="36" width="1588" height="1006" rx="46" fill="#cfcdc8"/>')
-A('<rect x="20" y="22" width="1588" height="1006" rx="46" fill="url(#body)"/>')
-A('<rect x="21.5" y="23.5" width="1585" height="1003" rx="45" fill="none" stroke="#ffffff" stroke-width="3" opacity=".9"/>')
+if DECALS:
+    A('<rect x="0" y="0" width="1628" height="1052" fill="url(#body)"/>')
+else:
+    A('<rect x="52" y="86" width="1524" height="980" rx="70" fill="#3a3731" opacity=".24" filter="url(#floor)"/>')
+    A('<rect x="20" y="36" width="1588" height="1006" rx="46" fill="#cfcdc8"/>')
+    A('<rect x="20" y="22" width="1588" height="1006" rx="46" fill="url(#body)"/>')
+    A('<rect x="21.5" y="23.5" width="1585" height="1003" rx="45" fill="none" stroke="#ffffff" stroke-width="3" opacity=".9"/>')
 
 
 SITE = "--site" in sys.argv[2:]
@@ -101,6 +115,8 @@ def label(x, y, s, size=21, fill="#a9a7a2"):
 
 
 def knob(cx, cy, r, ang=0):
+    if DECALS:
+        return
     A(f'<g transform="translate({cx},{cy})">')
     A(f'<ellipse cx="0" cy="9" rx="{r + 3}" ry="{r + 1}" fill="#3a3731" opacity=".22" filter="url(#blur7)"/>')
     A(f'<circle r="{r}" fill="url(#skirt)"/>')
@@ -116,6 +132,14 @@ def knob(cx, cy, r, ang=0):
     A('</g>')
 
 
+def button(x, y, w, h):
+    if DECALS:                       # (its top only: the model gives it its sides)
+        A(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="10" fill="#f6f5f2"/>')
+        return
+    A(f'<rect x="{x}" y="{y + 4}" width="{w}" height="{h}" rx="10" fill="#c9c7c2"/>')
+    A(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="10" fill="url(#btn)" stroke="#dcdad6"/>')
+
+
 # left knobs; MASTER is turned well down, as it should be
 for (cx, cy, name, ang) in [(143, 178, "MASTER", -128), (320, 178, "SELECT", 0),
                             (143, 380, "PRESETS", 0), (320, 380, "ALGORITHM", 0)]:
@@ -125,8 +149,7 @@ for (cx, cy, name, ang) in [(143, 178, "MASTER", -128), (320, 178, "SELECT", 0),
 # oct buttons
 A('<rect x="66" y="497" width="329" height="80" rx="18" fill="url(#inset)"/>')
 for x, name in [(80, "OCT-"), (238, "OCT+")]:
-    A(f'<rect x="{x}" y="513" width="142" height="56" rx="10" fill="#c9c7c2"/>')
-    A(f'<rect x="{x}" y="509" width="142" height="56" rx="10" fill="url(#btn)" stroke="#dcdad6"/>')
+    button(x, 509, 142, 56)
     label(x + 71, 545, name, 20)
 
 # right knobs
@@ -139,46 +162,55 @@ A('<rect x="1139" y="287" width="457" height="201" rx="20" fill="url(#inset)"/>'
 names = [["FX", "SCL", "ENV", "LFO", "EDIT", "GLO"], ["HOME", "SAVE", "ARP", "SEQ", "PLAY", "REC"]]
 for r_, y in enumerate([299, 396]):
     for c_, x in enumerate([1151, 1225, 1298, 1372, 1445, 1519]):
-        A(f'<rect x="{x}" y="{y + 4}" width="64" height="80" rx="10" fill="#c9c7c2"/>')
-        A(f'<rect x="{x}" y="{y}" width="64" height="80" rx="10" fill="url(#btn)" stroke="#dcdad6"/>')
+        button(x, y, 64, 80)
         label(x + 32, y + 47, names[r_][c_], 18.5)
 
 # ---- screen -----------------------------------------------------------
-A('<rect x="449" y="35" width="654" height="653" rx="32" fill="#26272a"/>')
-A('<rect x="450.5" y="36.5" width="651" height="650" rx="31" fill="none" stroke="#45464a" stroke-width="2"/>')
-A('<rect x="472" y="58" width="610" height="610" rx="8" fill="url(#scr)"/>')
-SX = 777
-# moon and z z z
-A(f'<g transform="translate({SX - 62},196)">'
-  '<path d="M12 -44 A46 46 0 1 0 12 44 A35 35 0 1 1 12 -44z" fill="#cfcdc7"/>'
-  '<path d="M-26 2 q6 6 12 0" fill="none" stroke="#55565a" stroke-width="3" stroke-linecap="round"/>'
-  '</g>')
-for (x, y, s, op) in [(SX + 2, 226, 26, .55), (SX + 30, 196, 34, .7), (SX + 66, 160, 44, .85)]:
-    A(f'<text x="{x}" y="{y}" font-family="{ROUND}" font-size="{s}" fill="#cfcdc7" opacity="{op}">z</text>')
-# name
-A(f'<text x="{SX}" y="402" font-family="{ROUND}" font-size="140" letter-spacing="3" text-anchor="middle" '
-  f'fill="#e3e1dc" opacity=".22" filter="url(#glow)">SHH-1</text>')
-A(f'<text x="{SX}" y="402" font-family="{ROUND}" font-size="140" letter-spacing="3" text-anchor="middle" '
-  f'fill="#e3e1dc">SHH-1</text>')
-# the noise, very calm
-pts = []
-x = 536.0
-while x <= 1018:
-    edge = min(1.0, (x - 536) / 60, (1018 - x) / 60)
-    pts.append(f"{x:.1f},{470 + random.uniform(-7, 7) * edge:.1f}")
-    x += 4.2
-A(f'<polyline points="{" ".join(pts)}" fill="none" stroke="#7d7e82" stroke-width="2.4" stroke-linejoin="round"/>')
-A(f'<text x="{SX}" y="566" font-family="{MONO}" font-size="24" letter-spacing="1.5" text-anchor="middle" fill="#8b8c90">it plays itself.</text>')
-A(f'<text x="{SX}" y="606" font-family="{MONO}" font-size="19" letter-spacing="1.2" text-anchor="middle" fill="#5f6064">keys: xylophone, quietly</text>')
-A('<rect x="472" y="58" width="610" height="610" rx="8" fill="url(#glass)"/>')
+
+
+def screen():
+    A('<rect x="449" y="35" width="654" height="653" rx="32" fill="#26272a"/>')
+    A('<rect x="450.5" y="36.5" width="651" height="650" rx="31" fill="none" stroke="#45464a" stroke-width="2"/>')
+    A('<rect x="472" y="58" width="610" height="610" rx="8" fill="url(#scr)"/>')
+    SX = 777
+    # moon and z z z
+    A(f'<g transform="translate({SX - 62},196)">'
+      '<path d="M12 -44 A46 46 0 1 0 12 44 A35 35 0 1 1 12 -44z" fill="#cfcdc7"/>'
+      '<path d="M-26 2 q6 6 12 0" fill="none" stroke="#55565a" stroke-width="3" stroke-linecap="round"/>'
+      '</g>')
+    for (x, y, s, op) in [(SX + 2, 226, 26, .55), (SX + 30, 196, 34, .7), (SX + 66, 160, 44, .85)]:
+        A(f'<text x="{x}" y="{y}" font-family="{ROUND}" font-size="{s}" fill="#cfcdc7" opacity="{op}">z</text>')
+    # name
+    A(f'<text x="{SX}" y="402" font-family="{ROUND}" font-size="140" letter-spacing="3" text-anchor="middle" '
+      f'fill="#e3e1dc" opacity=".22" filter="url(#glow)">SHH-1</text>')
+    A(f'<text x="{SX}" y="402" font-family="{ROUND}" font-size="140" letter-spacing="3" text-anchor="middle" '
+      f'fill="#e3e1dc">SHH-1</text>')
+    # the noise, very calm
+    pts = []
+    x = 536.0
+    while x <= 1018:
+        edge = min(1.0, (x - 536) / 60, (1018 - x) / 60)
+        pts.append(f"{x:.1f},{470 + random.uniform(-7, 7) * edge:.1f}")
+        x += 4.2
+    A(f'<polyline points="{" ".join(pts)}" fill="none" stroke="#7d7e82" stroke-width="2.4" stroke-linejoin="round"/>')
+    A(f'<text x="{SX}" y="566" font-family="{MONO}" font-size="24" letter-spacing="1.5" text-anchor="middle" fill="#8b8c90">it plays itself.</text>')
+    A(f'<text x="{SX}" y="606" font-family="{MONO}" font-size="19" letter-spacing="1.2" text-anchor="middle" fill="#5f6064">keys: xylophone, quietly</text>')
+    A('<rect x="472" y="58" width="610" height="610" rx="8" fill="url(#glass)"/>')
+
+
+if not DECALS:                       # (the model has a screen of its own)
+    screen()
 label(777, 707, "FM-1  ·  SHH-1", 11, "#b9b7b2")
 
 # ---- keys -------------------------------------------------------------
 A('<rect x="45" y="716" width="1538" height="300" rx="44" fill="url(#bed)"/>')
-A('<rect x="46" y="717" width="1536" height="298" rx="43" fill="none" stroke="#c9c7c2" stroke-width="2"/>')
+if not DECALS:
+    A('<rect x="46" y="717" width="1536" height="298" rx="43" fill="none" stroke="#c9c7c2" stroke-width="2"/>')
 
 
 def key(cx, y, h, grad, line):
+    if DECALS:
+        return
     A(f'<rect x="{cx - 37}" y="{y + 8}" width="74" height="{h}" rx="37" fill="#3a3731" opacity=".2" filter="url(#blur4)"/>')
     A(f'<rect x="{cx - 39}" y="{y + 5}" width="78" height="{h}" rx="39" fill="#b5b3ad"/>')
     A(f'<rect x="{cx - 39}" y="{y}" width="78" height="{h}" rx="39" fill="url(#{grad})"/>')

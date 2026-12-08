@@ -10,8 +10,10 @@ firmware itself so the page cannot drift from the machine:
     img/shh-1.webp, img/shh-1-900.webp, img/og.jpg   the render with the screen as it is now, and its controls
                                      named for what they do here (art/make_render.py --site): on the page
                                      SHH-1 is a white noise machine and nothing else
+    img/shh-1-float.webp, img/shh-1-float-1000.webp   the same machine as an object, afloat, with no background
+                                     (art/make_mockup.py: Blender)
 
-    python3 tools/site_assets.py [--out ../shh]       (needs numpy, Pillow, cc, ffmpeg, Google Chrome)
+    python3 tools/site_assets.py [--out ../shh]       (needs numpy, Pillow, cc, ffmpeg, Google Chrome, Blender)
 """
 import argparse
 import json
@@ -36,6 +38,7 @@ BELL_KEYS = [13, 3, 5, 8, 10]                       # the black keys that ring A
 BAR_KEYS = [0, 2, 4, 6, 7, 9, 11, 12, 14, 16, 18, 19, 21, 23, 24, 26]
 BAR_NAMES = ["G3", "A3", "C4", "D4", "E4", "G4", "A4", "C5", "D5", "E5", "G5", "A5", "C6", "D6", "E6", "G6"]
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+BLENDER = "/Applications/Blender.app/Contents/MacOS/Blender"
 
 
 def numbers(name):
@@ -129,14 +132,40 @@ def notes(exe, work, out):
     return {"bells": where[:5], "bars": bars}, float(np.abs(mono).max())
 
 
-def render(work):
-    """The render as the page shows it, 3600 x 2600: drawn by headless Chrome at 2x, as art/shh-1-render.png was."""
-    svg, png = (work / "render-site.svg").resolve(), (work / "render-site.png").resolve()
-    subprocess.run([sys.executable, str(ROOT / "art" / "make_render.py"), str(svg), "--site"], check=True,
+def drawn(work, name, size, *flags):
+    """art/make_render.py's drawing as the page shows it (--site), at twice its size: drawn by headless Chrome, as
+    art/shh-1-render.png was. Returns the PNG's path."""
+    svg, png = (work / f"{name}.svg").resolve(), (work / f"{name}.png").resolve()
+    subprocess.run([sys.executable, str(ROOT / "art" / "make_render.py"), str(svg), "--site", *flags], check=True,
                    capture_output=True)
     subprocess.run([CHROME, "--headless=new", "--disable-gpu", "--hide-scrollbars", "--force-device-scale-factor=2",
-                    "--window-size=1800,1300", f"--screenshot={png}", svg.as_uri()], check=True, capture_output=True)
-    return Image.open(png).convert("RGB")
+                    f"--window-size={size[0]},{size[1]}", f"--screenshot={png}", svg.as_uri()], check=True,
+                   capture_output=True)
+    return png
+
+
+def lit(screen):
+    """The firmware's screen (240 x 240) as the glass shows it: five times the size, a rim of sky around it."""
+    glass = Image.new("RGB", (1220, 1220), screen.getpixel((0, 0)))
+    glass.paste(screen.resize((1200, 1200), Image.NEAREST), (10, 10))
+    return glass
+
+
+def mockup(work, out, screen):
+    """SHH-1 as an object, afloat: Blender models it from the same drawing (art/make_mockup.py) and photographs it
+    with nothing behind. Cut to the machine and saved with its transparency."""
+    decals = drawn(work, "decals-site", (1588, 1006), "--decals")
+    lcd, png = (work / "lcd.png").resolve(), (work / "float.png").resolve()
+    lit(screen).save(lcd)
+    subprocess.run([BLENDER, "-b", "--factory-startup", "-P", str(ROOT / "art" / "make_mockup.py"), "--",
+                    str(decals), str(lcd), str(png)], check=True, capture_output=True)
+    im = Image.open(png).convert("RGBA")
+    x0, y0, x1, y1 = im.getbbox()
+    im = im.crop((x0 - 8, y0 - 8, x1 + 8, y1 + 8))
+    for name, width in (("shh-1-float.webp", 2000), ("shh-1-float-1000.webp", 1000)):
+        small = im.resize((width, round(im.height * width / im.width)), Image.LANCZOS)
+        small.save(out / "img" / name, quality=86, method=6)
+    return small.size[0] * 2, small.size[1] * 2          # (what the page should say the picture measures)
 
 
 def pictures(exe, work, out):
@@ -147,10 +176,9 @@ def pictures(exe, work, out):
     # the render's glass is 1220 px at (1116, 340); the screen goes in at 5x
     play(exe, work, "screen", "100 enc 4 -20\n6000 shot\n6500 end")
     screen = Image.open(work / "screen-6000.ppm").convert("RGB")
-    im = render(work)
+    im = Image.open(drawn(work, "render-site", (1800, 1300))).convert("RGB")
     assert im.size == (3600, 2600), im.size
-    glass = Image.new("RGB", (1220, 1220), screen.getpixel((0, 0)))
-    glass.paste(screen.resize((1200, 1200), Image.NEAREST), (10, 10))
+    glass = lit(screen)
     mask = Image.new("L", glass.size, 0)
     ImageDraw.Draw(mask).rounded_rectangle((0, 0, 1219, 1219), 16, fill=255)
     im.paste(glass, (1116, 340), mask)
@@ -160,6 +188,7 @@ def pictures(exe, work, out):
     small = im.resize((872, 630), Image.LANCZOS)
     card.paste(small, ((1200 - 872) // 2, 0))
     card.save(out / "img" / "og.jpg", quality=88)
+    print("the floating one measures", mockup(work, out, screen))
     return [name for name, *_ in gen_sprites.PENDANTS]
 
 
