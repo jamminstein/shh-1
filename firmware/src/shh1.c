@@ -18,7 +18,8 @@
  *              whenever it is silent anyway (hushed, or asleep after the timer)
  *   MASTER     the volume (platform.c)
  *   MIDI in    notes play the xylophone: the nearest bar at or below
- *   the screen the mobile, dimly; dark after 30 s without a knob or button, and the keys never light it. No LED ever.
+ *   the screen the mobile in a soft blue sky, a glow where one chimes; dark after 30 s without a knob or button, and
+ *              the keys never light it. No LED ever.
  *
  * Built on Dinghy (zvenson), on Felucca's platform (Leo Kuroshita) as SLOOP (isod89) carries it: platform.c and
  * below are theirs. Integers only: the chip has no FPU and no libgcc (docs/RULES.md). tests/shh_test.py runs this
@@ -153,7 +154,7 @@ static inline int32_t soften(int32_t x)         /* above 20000 only a quarter of
 
 static void app_audio(int32_t *out, uint32_t n)
 {
-    static uint32_t ramp, left, timed, asleep, tseq, wseq, bph, pink_c;
+    static uint32_t ramp, left, timed, asleep, tseq, wseq, bph, pink_c, tone_was = 1;
     static int32_t g_now, f_now, lp_l, lp_r, d1_l, d2_l, d1_r, d2_r, pk_l[PINK_ROWS], pk_r[PINK_ROWS], pks_l, pks_r;
     uint32_t i, s, v, k, playing, tf, tone = p_tone & 3u, f_goal, g_goal;
     int32_t b;
@@ -201,6 +202,13 @@ static void app_audio(int32_t *out, uint32_t n)
         return;
     }
     st_silent = 0;
+
+    /* another tone comes in at the loudness the last one had. (Left to glide, the gain a rumble needs would
+     * be on the hiss for a moment: a burst five times too loud.) */
+    if (tone != tone_was) {
+        g_now = (int32_t)((uint32_t)g_now * TONE_Q12[tone] / TONE_Q12[tone_was]);
+        tone_was = tone;
+    }
 
     /* the noise's level: the knob, the tone's own loudness, the breath */
     bph += BREATH_INC;
@@ -324,41 +332,81 @@ static void keys_poll(void)
 static uint32_t idle_ok;
 static void app_idle(void) { if (idle_ok) keys_poll(); }
 
-/* ---- the screen: night colours, nothing bright */
-#define N_FAINT RGB(70, 68, 64)
-#define N_DIM RGB(112, 108, 100)
-#define N_TXT RGB(200, 194, 182)
-#define N_BAR RGB(120, 112, 100)
-#define N_STR RGB(72, 70, 66)
+/* ---- the screen: a soft blue sky, the mobile in it, the words under it in slate */
+#define N_SKY RGB(168, 198, 224)
+#define N_FAINT RGB(104, 134, 166)
+#define N_DIM RGB(72, 100, 132)
+#define N_TXT RGB(38, 58, 84)
+#define N_BAR RGB(250, 244, 232)
+#define N_STR RGB(232, 240, 248)
+#define N_GLOW RGB(255, 250, 235)
+#define GLOW_MS 900u                             /* how long a chime shows */
 static const uint8_t PEND_X[NPENDANT] = {22, 65, 112, 162, 213};      /* where each hangs from the bar: 4 px between them at their nearest */
 static const uint8_t PEND_LEN[NPENDANT] = {44, 60, 48, 68, 40};       /* its string */
+static const uint8_t BAYER[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5};
 
 static int32_t bar_y(int32_t x) { return 18 + ((x - 120) * (x - 120) * 12) / 11236; }   /* a bow: 18 in the middle, 30 at the ends */
 
+/* a (0..256) of colour c over what the canvas has at x, y. Dithered: a soft glow has no rings in 16-bit colour. */
+static void cv_mix(int32_t x, int32_t y, uint32_t c, uint32_t a)
+{
+    uint32_t d, t, na = 256u - a;
+    uint16_t *p;
+    y += cv_oy;
+    if ((uint32_t)x >= cv_w || (uint32_t)y >= cv_h) return;
+    p = &cv_px[(uint32_t)y * cv_w + (uint32_t)x];
+    d = swap16(*p);
+    t = (uint32_t)BAYER[(y & 3) << 2 | (x & 3)] << 4;
+    *p = swap16(((((d >> 11) * na + (c >> 11) * a + t) >> 8) << 11) | (((((d >> 5) & 63u) * na + ((c >> 5) & 63u) * a + t) >> 8) << 5) |
+                (((d & 31u) * na + (c & 31u) * a + t) >> 8));
+}
+
+/* a soft round light: peak (0..256) of N_GLOW in the middle, nothing at rad */
+static void glow(int32_t cx, int32_t cy, int32_t rad, uint32_t peak)
+{
+    int32_t r2 = rad * rad, x, y;
+    uint32_t inv = 65536u / (uint32_t)r2;
+    for (y = -rad; y <= rad; y++)
+        for (x = -rad; x <= rad; x++) {
+            int32_t d2 = x * x + y * y;
+            if (d2 < r2) {
+                uint32_t t = ((uint32_t)(r2 - d2) * inv) >> 8;       /* 256 in the middle .. 0 at the rim */
+                cv_mix(cx + x, cy + y, N_GLOW, ((peak * t >> 8) * t) >> 8);
+            }
+        }
+}
+
 static void draw_mobile(void)
 {
-    int32_t x, k;
-    cv_begin(240, 136, C_BLACK);
+    int32_t x, k, dx[NPENDANT];
+    cv_begin(240, 136, N_SKY);
+    for (k = 0; k < (int32_t)NPENDANT; k++) {    /* first the light of those that chime: it is behind everything */
+        const sprite_t *sp = &PENDANT[k];
+        uint32_t age = flash_ms[k] ? fm1_ms - flash_ms[k] : GLOW_MS;
+        dx[k] = (sine(pend_ph[k]) * 3) >> 15;
+        if (age < GLOW_MS)
+            glow(PEND_X[k] + dx[k], bar_y(PEND_X[k]) + 1 + PEND_LEN[k] + sp->h / 2, (sp->w > sp->h ? sp->w : sp->h) / 2 + 12,
+                 256u - age * 256u / GLOW_MS);
+    }
     cv_line(120, 0, 120, 18, N_STR);
     for (x = 14; x <= 226; x++)
         cv_rect(x, bar_y(x), 1, 2, N_BAR);
     for (k = 0; k < (int32_t)NPENDANT; k++) {
         const sprite_t *sp = &PENDANT[k];
-        int32_t ax = PEND_X[k], ay = bar_y(ax) + 1, dx = (sine(pend_ph[k]) * 3) >> 15, top = ay + PEND_LEN[k];
-        int32_t x0 = ax + dx - sp->w / 2, i, j;
-        uint32_t age = flash_ms[k] ? fm1_ms - flash_ms[k] : 600u, lit;
-        lit = age >= 600u ? 150u : 256u - age * 106u / 600u;       /* a chime lights it up, then it dims again */
-        cv_line(ax, ay, ax + dx, top, N_STR);
+        int32_t ax = PEND_X[k], ay = bar_y(ax) + 1, top = ay + PEND_LEN[k], x0 = ax + dx[k] - sp->w / 2, i, j;
+        cv_line(ax, ay + 1, ax + dx[k], top, N_STR);
         for (j = 0; j < sp->h; j++)
             for (i = 0; i < sp->w; i++) {
-                uint32_t c = sp->px[j * sp->w + i];
-                if (c)
-                    cv_pset(x0 + i, top + j, (uint16_t)((((c >> 11) * lit) >> 8) << 11 | ((((c >> 5) & 63u) * lit) >> 8) << 5 |
-                                                        (((c & 31u) * lit) >> 8)));
+                uint32_t a = sp->a[j * sp->w + i];
+                if (a)
+                    cv_mix(x0 + i, top + j, sp->px[j * sp->w + i], a + (a >> 7));      /* 255 is all of it: 256 */
             }
     }
     cv_blit(0, 0);
 }
+
+/* words on the sky */
+static void say(uint32_t x, uint32_t y, uint32_t w, const char *s, uint16_t c) { draw_text_box_on(x, y, w, &FONT_S, s, c, N_SKY, 1); }
 
 static char *put(char *p, const char *a) { while (*a) *p++ = *a++; *p = 0; return p; }
 static char *put_u(char *p, uint32_t v)
@@ -387,17 +435,17 @@ static void draw_panel(uint32_t show, uint32_t min_left, uint32_t asleep)
     else if (asleep) put(s, "asleep    a key wakes it");
     else if (min_left) { p = put(s, "shh...    "); p = put_u(p, min_left); put(p, " min"); }
     else put(s, "shh...    all night");
-    draw_text_box(0, 142, 240, &FONT_S, s, show || hushed || locked || asleep ? N_TXT : N_DIM, 1);
+    say(0, 142, 240, s, show || hushed || locked || asleep ? N_TXT : N_DIM);
     for (k = 0; k < 4u; k++) {
-        draw_text_box(k * 60u, 168, 60, &FONT_S, LABEL[k], N_DIM, 1);
+        say(k * 60u, 168, 60, LABEL[k], N_DIM);
         if (k == 0u) put_u(s, set.noise);
         else if (k == 1u) put(s, TONE_NAME[set.tone & 3u]);
         else if (k == 2u) { if (set.mobile) put_u(s, set.mobile); else put(s, "still"); }
         else if (set.timer) { p = put_u(s, TIMER_MIN[set.timer]); put(p, "m"); }
         else put(s, "night");
-        draw_text_box(k * 60u, 188, 60, &FONT_S, s, N_TXT, 1);
+        say(k * 60u, 188, 60, s, N_TXT);
     }
-    draw_text_box(0, 216, 240, &FONT_S, "PLAY hush    hold HOME lock", N_FAINT, 1);
+    say(0, 216, 240, "PLAY hush    hold HOME lock", N_FAINT);
 }
 
 static int32_t turned(uint32_t enc, uint8_t *v, int32_t lo, int32_t hi)   /* a knob onto a setting: 1 = it changed */
@@ -426,7 +474,7 @@ static void app_main(void)
     p_timer_seq = p_timer_seq + 1u;
     for (k = 0; k < 41u; k++)                   /* no light on the panel, ever: it is a bedroom */
         fm1_led_key(k, 0);
-    lcd_fill(0, 0, 240, 240, C_BLACK);
+    lcd_fill(0, 0, 240, 240, N_SKY);
 
     for (;;) {
         uint32_t b, rel, touched = 0, changed = 0, min_left, key, asleep;

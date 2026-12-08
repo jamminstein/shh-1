@@ -6,8 +6,8 @@ firmware/gen/shh_sprites.h (as tools make felucca_font.h: the header is checked 
     python3 tools/gen_sprites.py            (needs rsvg-convert and Pillow)
     python3 tools/gen_sprites.py --sheet build/pendants.png      also a sheet to look at
 
-A sprite's pixels are its colours over black at full brightness; 0 is "nothing here". The firmware draws
-them dimmer and lets one light up when it chimes.
+A sprite is its colours (px) and, apart, how much of each pixel it covers (a, 0 = sky .. 255): the firmware
+lays it over its sky, so a soft edge melts into whatever colour that is.
 """
 import argparse
 import io
@@ -18,6 +18,7 @@ from pathlib import Path
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parent.parent
+SKY = (168, 198, 224)           # the firmware's N_SKY, for the sheet only
 
 STAR_PTS = " ".join(
     f"{math.cos(math.radians(-90 + i * 36)) * (30 if i % 2 == 0 else 13.5):.1f},"
@@ -41,8 +42,8 @@ PENDANTS = [
      '<circle r="42" fill="#ece5c4" mask="url(#bite)"/>'
      '<path d="M-33 -2 q6.500 7 13 0" fill="none" stroke="#6f6c64" stroke-width="3.600" stroke-linecap="round"/>'
      '<path d="M-27 15 q5 4.500 10 1" fill="none" stroke="#6f6c64" stroke-width="3" stroke-linecap="round"/>'
-     '<path d="M-22 -34 q22 -34 58 -20 q-20 2 -26 26 q-14 -12 -32 -6z" fill="#c6d3df"/>'
-     '<circle cx="40" cy="-55" r="9" fill="#f5f5f5"/>'),
+     '<path d="M-22 -34 q22 -34 58 -20 q-20 2 -26 26 q-14 -12 -32 -6z" fill="#e6b7b1"/>'
+     '<circle cx="40" cy="-55" r="9" fill="#ffffff"/>'),
     ("duck", "-72 -59 156 116", 42,
      '<path d="M-46 6 q-20 -8 -24 -28 q22 8 38 2z" fill="#eedfa8"/>'
      '<ellipse cx="-2" cy="20" rx="52" ry="35" fill="#f0e2ae"/>'
@@ -51,8 +52,8 @@ PENDANTS = [
      '<path d="M30 -33 q7 7 14 0" fill="none" stroke="#55524d" stroke-width="4.400" stroke-linecap="round"/>'
      '<path d="M-28 16 q24 -24 48 0 q-22 24 -48 0z" fill="#e5d391"/>'),
     ("cloud", "-50 -36 102 66", 40,
-     '<circle cx="-27" cy="6" r="21" fill="#dbe4ec"/><circle cx="1" cy="-8" r="27" fill="#dbe4ec"/>'
-     '<circle cx="30" cy="6" r="21" fill="#dbe4ec"/><rect x="-46" y="4" width="94" height="23" rx="11.500" fill="#dbe4ec"/>'
+     '<circle cx="-27" cy="6" r="21" fill="#ffffff"/><circle cx="1" cy="-8" r="27" fill="#ffffff"/>'
+     '<circle cx="30" cy="6" r="21" fill="#ffffff"/><rect x="-46" y="4" width="94" height="23" rx="11.500" fill="#ffffff"/>'
      '<path d="M-14 3 q5 5.500 10 0 M6 3 q5 5.500 10 0" fill="none" stroke="#7f8c98" stroke-width="3" stroke-linecap="round"/>'
      '<path d="M-3 14 q4 3 8 0" fill="none" stroke="#7f8c98" stroke-width="2.600" stroke-linecap="round"/>'),
 ]
@@ -68,11 +69,12 @@ def raster(viewbox, width, body):
 
 
 def rgb565(img):
-    out = []
+    """Its colours as RGB565 and its coverage, pixel by pixel."""
+    px, cover = [], []
     for r, g, b, a in img.getdata():
-        r, g, b = r * a // 255, g * a // 255, b * a // 255      # over black
-        out.append((r >> 3) << 11 | (g >> 2) << 5 | (b >> 3))
-    return out
+        px.append(((r >> 3) << 11 | (g >> 2) << 5 | (b >> 3)) if a else 0)
+        cover.append(a)
+    return px, cover
 
 
 def main():
@@ -81,24 +83,29 @@ def main():
     a = ap.parse_args()
     images = [(name, raster(vb, w, body)) for name, vb, w, body in PENDANTS]
     lines = ["/* SPDX-License-Identifier: GPL-3.0-only */",
-             "/* The pendants of SHH-1's mobile: RGB565 over black, 0 = nothing. Made by tools/gen_sprites.py: do not edit. */",
-             "typedef struct { uint8_t w, h; const uint16_t *px; } sprite_t;"]
+             "/* The pendants of SHH-1's mobile: px its colours (RGB565), a how much of each pixel it covers (0 = sky .. 255).",
+             " * Made by tools/gen_sprites.py: do not edit. */",
+             "typedef struct { uint8_t w, h; const uint16_t *px; const uint8_t *a; } sprite_t;"]
     for name, img in images:
-        px = rgb565(img)
+        px, cover = rgb565(img)
         lines.append(f"static const uint16_t SPR_{name.upper()}_PX[{len(px)}] = {{")
         for i in range(0, len(px), 16):
             lines.append("    " + ", ".join(f"0x{v:04X}" for v in px[i:i + 16]) + ",")
         lines.append("};")
+        lines.append(f"static const uint8_t SPR_{name.upper()}_A[{len(cover)}] = {{")
+        for i in range(0, len(cover), 24):
+            lines.append("    " + ", ".join(str(v) for v in cover[i:i + 24]) + ",")
+        lines.append("};")
     lines.append(f"#define NPENDANT {len(images)}u")
     lines.append("static const sprite_t PENDANT[NPENDANT] = {")
     for name, img in images:
-        lines.append(f"    {{{img.width}, {img.height}, SPR_{name.upper()}_PX}},   /* {name} */")
+        lines.append(f"    {{{img.width}, {img.height}, SPR_{name.upper()}_PX, SPR_{name.upper()}_A}},   /* {name} */")
     lines.append("};")
     out = ROOT / "firmware" / "gen" / "shh_sprites.h"
     out.write_text("\n".join(lines) + "\n")
     print(out, *(f"{n} {i.width}x{i.height}" for n, i in images))
     if a.sheet:
-        sheet = Image.new("RGB", (sum(i.width for _, i in images) + 8 * (len(images) + 1), 60), (0, 0, 0))
+        sheet = Image.new("RGB", (sum(i.width for _, i in images) + 8 * (len(images) + 1), 60), SKY)
         x = 8
         for _, img in images:
             sheet.paste(img, (x, (60 - img.height) // 2), img)

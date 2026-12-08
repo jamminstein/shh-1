@@ -130,6 +130,27 @@ def db(ratio):
     return 20.0 * np.log10(max(ratio, 1e-12))
 
 
+def sky_of(img):
+    """The colour most of a screen is, and how much of the screen it is (0..1)."""
+    colours, counts = np.unique(img.reshape(-1, 3), axis=0, return_counts=True)
+    return colours[counts.argmax()], float(counts.max()) / (img.shape[0] * img.shape[1])
+
+
+def unlike(img, colour, by=12):
+    """Where a screen is not that colour (True per pixel): off by more than `by`, the three channels summed."""
+    return np.abs(img - colour).sum(axis=2) > by
+
+
+def contrast(a, b):
+    """How well colour a reads on colour b: the WCAG contrast ratio, 1 (the same) .. 21 (black on white)."""
+    def lum(c):
+        c = np.asarray(c, dtype=np.float64) / 255.0
+        c = np.where(c <= 0.03928, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+        return float(c @ np.array([0.2126, 0.7152, 0.0722]))
+    lo, hi = sorted((lum(a), lum(b)))
+    return (hi + 0.05) / (lo + 0.05)
+
+
 # notes, in Hz (equal temperament, A4 = 440)
 G3, C4, E4, A4, C5, D5, E5, G5, A5 = 196.00, 261.63, 329.63, 440.00, 523.25, 587.33, 659.26, 783.99, 880.00
 CS5, F5, AS5 = 554.37, 698.46, 932.33          # never in a lullaby here
@@ -192,6 +213,27 @@ class TheTone(unittest.TestCase):
     def test_deep_is_a_rumble_with_no_hiss_at_all(self):
         n = tone_night(3)
         self.assertLess(n.band(5000, 20000, 6, 12), 0.01 * n.band(50, 5000, 6, 12))
+
+    @staticmethod
+    def loudest(n, t0, t1, ms=5.0):
+        """The loudest `ms` milliseconds between t0 and t1 (RMS)."""
+        a, w = n.seg(t0, t1), int(ms * FS / 1000.0)
+        return max(float(np.sqrt(np.mean(a[i:i + w] ** 2))) for i in range(0, len(a) - w, w // 2))
+
+    def test_turning_the_knob_all_the_way_at_once_makes_no_burst_of_noise(self):
+        # deep, then shh in one turn: the hiss comes in at the loudness deep had, not at the rumble's gain
+        n = night(f"{MOBILE_STILL}\n{BREATH_OFF}\n100 enc 3 2\n6000 enc 3 -3\n9000 end")
+        steady = max(self.loudest(n, 4.0, 5.9), self.loudest(n, 6.5, 8.9))
+        self.assertLess(self.loudest(n, 5.9, 6.5), 1.3 * steady)
+
+    def test_nor_does_any_step_of_it_either_way(self):
+        turns = [(6000, -1), (9000, -1), (12000, -1), (15000, 1), (18000, 1), (21000, 1), (24000, -3), (27000, 3)]
+        script = "\n".join(f"{t} enc 3 {d}" for t, d in turns)
+        n = night(f"{MOBILE_STILL}\n{BREATH_OFF}\n100 enc 3 2\n{script}\n30000 end")
+        for t, d in turns:
+            t = t / 1000.0
+            steady = max(self.loudest(n, t - 2.0, t - 0.1), self.loudest(n, t + 0.5, t + 2.5))
+            self.assertLess(self.loudest(n, t - 0.1, t + 0.5), 1.3 * steady, f"the turn of {d} at {t:.0f} s")
 
     def test_every_tone_is_about_as_loud(self):
         levels = [tone_night(t).rms(6, 12) for t in range(4)]
@@ -424,22 +466,47 @@ class Saving(unittest.TestCase):
 
 class TheScreen(unittest.TestCase):
     MOBILE = slice(0, 136)                          # rows: the mobile above, the words below
+    STILL = f"{MOBILE_STILL}\n6000 shot\n7000 shot\n8000 end"      # no chime, so no glow: only the mobile
+
+    def test_the_sky_is_a_soft_blue(self):
+        (r, g, b), share = sky_of(night(self.STILL).shot(6000))
+        self.assertGreater(share, 0.7, "most of the screen is one calm colour")
+        self.assertGreater(b, r + 15, f"that colour is blue ({r}, {g}, {b})")
+        self.assertGreaterEqual(min(r, g, b), 96, f"soft: not a dark screen ({r}, {g}, {b})")
+        self.assertLessEqual(r, 215, f"soft: not a white lamp either ({r}, {g}, {b})")
+
+    def test_a_pendant_s_edge_melts_into_the_sky_with_no_dark_rim(self):
+        img = night(self.STILL).shot(6000)[self.MOBILE]
+        self.assertGreaterEqual(int(img.sum(axis=2).min()), 200, "something up there is darker than the ink of an eye")
 
     def test_the_pendants_swing(self):
         n = night("6000 shot\n7000 shot\n8000 end")
         a, b = n.shot(6000), n.shot(7000)
         self.assertGreater(int((a[self.MOBILE] != b[self.MOBILE]).any(axis=2).sum()), 100)
-        self.assertGreater(int((a[self.MOBILE].sum(axis=2) > 60).sum()), 1500, "there is no mobile to see")
+        self.assertGreater(int(unlike(a[self.MOBILE], sky_of(a)[0]).sum()), 1500, "there is no mobile to see")
 
     def test_five_pendants_hang_side_by_side(self):
-        rows = night("6000 shot\n7000 shot\n8000 end").shot(6000)[70:136]
-        lit = (rows.sum(axis=2) > 120).any(axis=0)           # columns with a pendant in them
-        groups = int((np.diff(np.concatenate(([0], lit.astype(int), [0]))) == 1).sum())
+        img = night(self.STILL).shot(6000)
+        there = unlike(img[70:136], sky_of(img)[0], 40).any(axis=0)       # columns with a pendant in them
+        groups = int((np.diff(np.concatenate(([0], there.astype(int), [0]))) == 1).sum())
         self.assertEqual(groups, 5)
 
-    def test_it_is_a_night_light_not_a_lamp_most_of_the_screen_stays_black(self):
-        img = night("6000 shot\n7000 shot\n8000 end").shot(6000)
-        self.assertGreater(float((img.sum(axis=2) == 0).mean()), 0.8)
+    def test_a_pendant_that_chimes_glows_and_only_that_one(self):
+        n = night(f"{MOBILE_STILL}\n5000 keys 0x2\n5200 shot\n5300 keys 0\n9000 shot\n10000 end")    # the star's bell
+        rung, later = n.shot(5200), n.shot(9000)
+        sky = sky_of(later)[0]
+        star, others = (slice(36, 136), slice(0, 46)), (slice(36, 136), slice(136, 240))       # (the duck and the cloud)
+        self.assertGreater(int(unlike(rung[star], sky).sum()), int(unlike(later[star], sky).sum()) + 300,
+                           "its bell rang and nothing glows around the star")
+        self.assertLess(abs(int(unlike(rung[others], sky).sum()) - int(unlike(later[others], sky).sum())), 60,
+                        "the others glow with it")
+
+    def test_the_words_can_be_read_against_the_sky(self):
+        img = night(self.STILL).shot(6000)
+        sky = sky_of(img)[0]
+        best = lambda rows: max(contrast(c, sky) for c in np.unique(img[rows].reshape(-1, 3), axis=0))
+        self.assertGreater(best(slice(188, 204)), 4.5, "what each knob is set to")
+        self.assertGreater(best(slice(168, 184)), 3.0, "the names of the knobs")
 
     def test_left_alone_the_screen_goes_dark(self):
         n = night("45000 end")

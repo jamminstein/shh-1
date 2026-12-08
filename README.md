@@ -9,7 +9,11 @@ pendants (a star, a teddy, a moon, a duck, a cloud) that swing each at its own s
 lullaby that never comes round the same way twice. The keys are for the moments when it takes a little more: a
 xylophone with no wrong notes.
 
-<p align="center"><img src="docs/mobile.gif" width="240" alt="SHH-1's screen: a mobile of five sleeping pendants swinging, one lighting up as it chimes; under it noise 7, tone soft, mobile 4, sleep night"></p>
+<p align="center"><img src="docs/mobile.gif" width="240" alt="SHH-1's screen: a mobile of five sleeping pendants swinging in a soft blue sky, one glowing as it chimes; under it noise 7, tone soft, mobile 4, sleep night"></p>
+
+A minute of it, with sound: [docs/shh-1-demo.mp4](docs/shh-1-demo.mp4). It is the firmware itself playing, on a
+computer, its screen laid into the picture above; the sound is what the FM-1 sends to its output, not what its
+small speaker makes of it.
 
 ## The panel
 
@@ -29,8 +33,8 @@ xylophone with no wrong notes.
 | **MASTER** | the volume |
 | MIDI in | notes play the xylophone: the nearest bar at or below |
 
-The screen shows the mobile, dimly, and goes dark 30 seconds after the last knob or button. Keys never light it,
-and no LED is ever lit: it is for a bedroom.
+The screen shows the mobile in a soft blue sky, with a glow around the pendant that chimes, and goes dark 30
+seconds after the last knob or button. Keys never light it, and no LED is ever lit: it is for a bedroom.
 
 It comes up as it was left: noise 7, tone soft, mobile 4, breath 3, all night, until you save something else.
 
@@ -43,9 +47,9 @@ MASTER low. This is a hobby firmware, not a medical device.
 
 ## Status
 
-**0.1, never yet on a real FM-1.** It is built for the device (`build/shh1.fwsc`, 47 KB of app, every one of the
+**0.2, never yet on a real FM-1.** It is built for the device (`build/shh1.fwsc`, 52 KB of app, every one of the
 build's checks passes), it runs in the [FM-1 emulator](https://github.com/joakimeriksson/fm1-emu) (boot, screen,
-sound), and 54 tests listen to it on a computer (`tests/shh_test.py`). The platform under it is Dinghy 0.6.1, which
+sound), and 59 tests listen to it on a computer (`tests/shh_test.py`). The platform under it is Dinghy 0.6.1, which
 runs on the device. What only hardware can tell: how it sounds through the FM-1's small speaker, and whether the
 backlight switch (`fm1_lcd_backlight`, the one thing SHH-1 adds to the hardware layer) behaves.
 
@@ -55,10 +59,11 @@ backlight switch (`fm1_lcd_backlight`, the one thing SHH-1 adds to the hardware 
 tools/get_toolchain.sh              # JieLi's clang for the chip, to ~/.jieli/toolchain (once)
 ./build.sh                          # Linux, or a Mac whose Docker can mount this folder
 tools/build_in_docker.sh            # a Mac whose Docker cannot (colima): everything inside one container
-python3 tests/shh_test.py           # the 54 tests of SHH-1 itself (numpy, Pillow)
+python3 tests/shh_test.py           # the 59 tests of SHH-1 itself (numpy, Pillow)
 sh tests/run_tests.sh               # those, and Dinghy's tests of the platform, on the package just built
 tests/run_host.sh                   # run it on this computer: build/host/shh1.wav and its screens
 python3 tools/gen_sprites.py        # redraw the pendants (firmware/gen/shh_sprites.h; rsvg-convert)
+python3 tools/demo_film.py          # film it: docs/shh-1-demo.mp4 and the pictures of this page (ffmpeg)
 ```
 
 Three files of the JieLi AC79 SDK go into the package (`uboot.boot`, `cfg_tool.bin`, `cfg/eq_cfg_hw.bin` of

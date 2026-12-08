@@ -36,7 +36,10 @@ DOCKER
 fi
 
 mkdir -p build
+OUT="$(mktemp)"                     # (a file, not a pipe: a build that failed must not pass for one that worked)
+trap 'rm -f "$OUT"' EXIT
 tar --no-xattrs -cf - --exclude ./build --exclude ./.git --exclude '__pycache__' . |
     docker run --rm -i --platform linux/amd64 "$IMAGE" sh -c \
-        'tar -xf - && sh build.sh "$@" >&2 && tar -cf - build' sh "$@" |
-    tar -xf -
+        'tar -xf - && sh build.sh "$@" >&2 && tar -cf - build' sh "$@" > "$OUT" ||
+    { echo "build_in_docker.sh: the build failed, build/ is as it was" >&2; exit 1; }
+tar -xf "$OUT"

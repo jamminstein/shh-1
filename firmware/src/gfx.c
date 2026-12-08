@@ -134,13 +134,14 @@ static uint32_t glyph(const felucca_font_t *f, uint32_t ch)
     return ch - f->first;
 }
 
-/* text, alpha-blended onto black with colour c; returns the end x */
-static int32_t cv_text(int32_t x, int32_t y, const felucca_font_t *f, const char *s, uint16_t c)
+/* text in colour c, alpha-blended onto a canvas of colour bg; returns the end x */
+static int32_t cv_text_on(int32_t x, int32_t y, const felucca_font_t *f, const char *s, uint16_t c, uint16_t bg)
 {
     uint16_t ramp[16];
-    uint32_t r = c >> 11, g = (c >> 5) & 63u, b = c & 31u, a;
+    uint32_t r = c >> 11, g = (c >> 5) & 63u, b = c & 31u, r0 = bg >> 11, g0 = (bg >> 5) & 63u, b0 = bg & 31u, a;
     for (a = 0; a < 16u; a++)
-        ramp[a] = (uint16_t)(((r * a / 15u) << 11) | ((g * a / 15u) << 5) | (b * a / 15u));
+        ramp[a] = (uint16_t)((((r * a + r0 * (15u - a)) / 15u) << 11) | (((g * a + g0 * (15u - a)) / 15u) << 5) |
+                             ((b * a + b0 * (15u - a)) / 15u));
     for (; *s; s++) {
         uint32_t gi = glyph(f, (uint8_t)*s), gx, gy, w, bpr;
         const uint8_t *gd;
@@ -159,6 +160,12 @@ static int32_t cv_text(int32_t x, int32_t y, const felucca_font_t *f, const char
     return x;
 }
 
+/* the same onto black */
+static int32_t cv_text(int32_t x, int32_t y, const felucca_font_t *f, const char *s, uint16_t c)
+{
+    return cv_text_on(x, y, f, s, c, C_BLACK);
+}
+
 static int32_t text_w(const felucca_font_t *f, const char *s)
 {
     int32_t w = 0;
@@ -167,17 +174,24 @@ static int32_t text_w(const felucca_font_t *f, const char *s)
     return w;
 }
 
-/* one-shot: text in a box, cleared to black, blitted */
-static void draw_text_box(uint32_t x, uint32_t y, uint32_t w, const felucca_font_t *f, const char *s,
-                          uint16_t c, int align)
+/* one-shot: text in a box, cleared to bg, blitted */
+static void draw_text_box_on(uint32_t x, uint32_t y, uint32_t w, const felucca_font_t *f, const char *s,
+                             uint16_t c, uint16_t bg, int align)
 {
     int32_t tw = text_w(f, s), tx = 0;
-    cv_begin(w, f->h, C_BLACK);
+    cv_begin(w, f->h, bg);
     if (align == 1)
         tx = ((int32_t)w - tw) / 2;
     else if (align == 2)
         tx = (int32_t)w - tw;
-    cv_text(tx, 0, f, s, c);
+    cv_text_on(tx, 0, f, s, c, bg);
     cv_blit(x, y);
     lcd_sync();                     /* one-shots (boot, crash, UBOOT, update) finish here */
+}
+
+/* the same, cleared to black */
+static void draw_text_box(uint32_t x, uint32_t y, uint32_t w, const felucca_font_t *f, const char *s,
+                          uint16_t c, int align)
+{
+    draw_text_box_on(x, y, w, f, s, c, C_BLACK, align);
 }
