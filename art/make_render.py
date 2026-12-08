@@ -1,6 +1,11 @@
 """SHH-1: a white and grey FM-1, top-down, with baby stickers. Writes an SVG.
 
 Layout follows the FM-1 panel as FM-x draws it (reference crop, 1628 x 1052).
+
+    python3 art/make_render.py OUT.svg [--site]
+
+--site is the picture on the landing page, where SHH-1 is a white noise machine and nothing else: each control is
+named for what it does on SHH-1 (firmware/src/shh1.c), and the ones that do nothing there are left bare.
 """
 import math
 import random
@@ -81,7 +86,16 @@ A('<rect x="20" y="22" width="1588" height="1006" rx="46" fill="url(#body)"/>')
 A('<rect x="21.5" y="23.5" width="1585" height="1003" rx="45" fill="none" stroke="#ffffff" stroke-width="3" opacity=".9"/>')
 
 
+SITE = "--site" in sys.argv[2:]
+AS_SOLD = {"MASTER": "VOLUME", "SELECT": "BREATH", "KNOB1": "NOISE", "KNOB2": "TONE", "KNOB3": "MOBILE", "KNOB4": "SLEEP",
+           "OCT-": "OCT-", "OCT+": "OCT+", "HOME": "HOME", "SAVE": "SAVE", "PLAY": "PLAY", "FM-1  ·  SHH-1": "SHH-1"}
+
+
 def label(x, y, s, size=21, fill="#a9a7a2"):
+    if SITE:
+        s = AS_SOLD.get(s)
+        if not s:
+            return
     A(f'<text x="{x}" y="{y}" font-family="{MONO}" font-size="{size}" letter-spacing="1.5" '
       f'text-anchor="middle" fill="{fill}">{s}</text>')
 
