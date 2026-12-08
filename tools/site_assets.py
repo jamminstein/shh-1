@@ -10,11 +10,11 @@ firmware itself so the page cannot drift from the machine:
     img/shh-1.webp, img/shh-1-900.webp, img/og.jpg   the render with the screen as it is now, and its controls
                                      named for what they do here (art/make_render.py --site): on the page
                                      SHH-1 is a white noise machine and nothing else
-    img/shh-1-float.webp, img/shh-1-float-1000.webp   the machine as the object it really is (an FM-1, measured
-                                     in art/fm1_panel.py), this screen on it, afloat with no background
-                                     (art/make_mockup.py: Blender)
+    img/shh-1-float.webp, img/shh-1-float-1000.webp   the real machine, afloat with no background: the page's own
+                                     src/machine.png (a photograph of one, cut out by art/cut_photo.py) with
+                                     the screen as it is now on its display
 
-    python3 tools/site_assets.py [--out ../shh]       (needs numpy, Pillow, cc, ffmpeg, Google Chrome, Blender)
+    python3 tools/site_assets.py [--out ../shh]       (needs numpy, Pillow, cc, ffmpeg, Google Chrome)
 """
 import argparse
 import json
@@ -39,7 +39,6 @@ BELL_KEYS = [13, 3, 5, 8, 10]                       # the black keys that ring A
 BAR_KEYS = [0, 2, 4, 6, 7, 9, 11, 12, 14, 16, 18, 19, 21, 23, 24, 26]
 BAR_NAMES = ["G3", "A3", "C4", "D4", "E4", "G4", "A4", "C5", "D5", "E5", "G5", "A5", "C6", "D6", "E6", "G6"]
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-BLENDER = "/Applications/Blender.app/Contents/MacOS/Blender"
 
 
 def numbers(name):
@@ -133,21 +132,16 @@ def notes(exe, work, out):
     return {"bells": where[:5], "bars": bars}, float(np.abs(mono).max())
 
 
-def shot(svg, png, size, times=2):
-    """An SVG as headless Chrome draws it, `times` its size."""
-    subprocess.run([CHROME, "--headless=new", "--disable-gpu", "--hide-scrollbars", f"--force-device-scale-factor={times}",
-                    f"--window-size={size[0]},{size[1]}", f"--screenshot={png}", svg.as_uri()], check=True,
-                   capture_output=True)
-    return png
-
-
 def drawn(work, name, size):
-    """art/make_render.py's drawing as the page shows it (--site), at twice its size, as art/shh-1-render.png was.
-    Returns the PNG's path."""
+    """art/make_render.py's drawing as the page shows it (--site), at twice its size: drawn by headless Chrome, as
+    art/shh-1-render.png was. Returns the PNG's path."""
     svg, png = (work / f"{name}.svg").resolve(), (work / f"{name}.png").resolve()
     subprocess.run([sys.executable, str(ROOT / "art" / "make_render.py"), str(svg), "--site"], check=True,
                    capture_output=True)
-    return shot(svg, png, size)
+    subprocess.run([CHROME, "--headless=new", "--disable-gpu", "--hide-scrollbars", "--force-device-scale-factor=2",
+                    f"--window-size={size[0]},{size[1]}", f"--screenshot={png}", svg.as_uri()], check=True,
+                   capture_output=True)
+    return png
 
 
 def lit(screen):
@@ -157,24 +151,17 @@ def lit(screen):
     return glass
 
 
-def mockup(work, out, screen):
-    """SHH-1 as the object it is, afloat: Blender builds an FM-1 from its measures (art/fm1_panel.py, whose drawing
-    of what is printed on the machine goes on the model), puts this screen on it and photographs it with nothing
-    behind (art/make_mockup.py). Cut to the machine and saved with its transparency."""
-    svg, panel = (work / "fm1-panel.svg").resolve(), (work / "fm1-panel.png").resolve()
-    lcd, png = (work / "lcd.png").resolve(), (work / "float.png").resolve()
-    subprocess.run([sys.executable, str(ROOT / "art" / "fm1_panel.py"), str(svg)], check=True, capture_output=True)
-    shot(svg, panel, (1159, 695), times=3)
-    screen.resize((1200, 1200), Image.NEAREST).save(lcd)
-    subprocess.run([BLENDER, "-b", "--factory-startup", "-P", str(ROOT / "art" / "make_mockup.py"), "--",
-                    str(panel), str(lcd), str(png)], check=True, capture_output=True)
-    im = Image.open(png).convert("RGBA")
-    x0, y0, x1, y1 = im.getbbox()
-    im = im.crop((x0 - 8, y0 - 8, x1 + 8, y1 + 8))
-    for name, width in (("shh-1-float.webp", 2000), ("shh-1-float-1000.webp", 1000)):
+def mockup(out, screen):
+    """The real machine, afloat: the page's src/machine.png is a photograph of one with nothing behind it and its
+    display black (art/cut_photo.py made it, and wrote where the display is into the file). The screen goes there."""
+    im = Image.open(out / "src" / "machine.png")
+    x, y, w, h = (int(v) for v in im.text["lcd"].split())
+    im = im.convert("RGBA")
+    im.paste(screen.resize((1200, 1200), Image.NEAREST).resize((w, h), Image.LANCZOS), (x, y))
+    for name, width in (("shh-1-float.webp", im.width), ("shh-1-float-1000.webp", 1000)):
         small = im.resize((width, round(im.height * width / im.width)), Image.LANCZOS)
-        small.save(out / "img" / name, quality=86, method=6)
-    return small.size[0] * 2, small.size[1] * 2          # (what the page should say the picture measures)
+        small.save(out / "img" / name, quality=88, method=6)
+    return im.size                                       # (what the page should say the picture measures)
 
 
 def pictures(exe, work, out):
@@ -197,7 +184,7 @@ def pictures(exe, work, out):
     small = im.resize((872, 630), Image.LANCZOS)
     card.paste(small, ((1200 - 872) // 2, 0))
     card.save(out / "img" / "og.jpg", quality=88)
-    print("the floating one measures", mockup(work, out, screen))
+    print("the floating one measures", mockup(out, screen))
     return [name for name, *_ in gen_sprites.PENDANTS]
 
 

@@ -66,7 +66,7 @@ sh tests/run_tests.sh               # those, and Dinghy's tests of the platform,
 tests/run_host.sh                   # run it on this computer: build/host/shh1.wav and its screens
 python3 tools/gen_sprites.py        # redraw the pendants (firmware/gen/shh_sprites.h; rsvg-convert)
 python3 tools/demo_film.py          # film it: docs/shh-1-demo.mp4 and the pictures of this page (ffmpeg)
-python3 tools/site_assets.py        # the landing page's sounds and pictures, into ../shh (ffmpeg, Chrome, Blender)
+python3 tools/site_assets.py        # the landing page's sounds and pictures, into ../shh (ffmpeg, Chrome)
 python3 tools/site_download.py 0.2   # the landing page's download: the release package and how to install it
 ```
 
@@ -85,8 +85,8 @@ firmware/gen/shh_sprites.h  the pendants (tools/gen_sprites.py draws them)
 tests/shh_test.py           what a night with it should sound and look like
 firmware/src/platform.c     Dinghy's plumbing: boot, USB, MIDI, updates, storage. Not SHH-1's
 docs/                       Dinghy's documentation of that platform (API.md, RULES.md)
-art/                        the render above (make_render.py), and SHH-1 on the machine as it really looks, afloat
-                            (fm1_panel.py: an FM-1's measures and lettering; make_mockup.py: Blender)
+art/                        the render above (make_render.py); cut_photo.py cuts the machine out of a photograph
+                            of it for the page's floating picture
 ```
 
 ## Thanks
