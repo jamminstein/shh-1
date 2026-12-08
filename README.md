@@ -49,11 +49,35 @@ MASTER low. This is a hobby firmware, not a medical device.
 
 ## Status
 
-**0.2, never yet on a real FM-1.** It is built for the device (`build/shh1.fwsc`, 52 KB of app, every one of the
-build's checks passes), it runs in the [FM-1 emulator](https://github.com/joakimeriksson/fm1-emu) (boot, screen,
-sound), and 59 tests listen to it on a computer (`tests/shh_test.py`). The platform under it is Dinghy 0.6.1, which
-runs on the device. What only hardware can tell: how it sounds through the FM-1's small speaker, and whether the
-backlight switch (`fm1_lcd_backlight`, the one thing SHH-1 adds to the hardware layer) behaves.
+**0.3, never yet on a real FM-1.** It is built for the device (`build/shh1.fwsc`, 52 KB of app, every one of the
+build's checks passes), and the release package runs on an emulated one, in the
+[FM-1 emulator](https://github.com/joakimeriksson/fm1-emu):
+
+- 60 tests listen to a night with it on a computer (`tests/shh_test.py`). 43 of them run again on the package in
+  the emulator, and pass; the other 17 need a build of their own or the test harness's log.
+- `tests/emu_test.py` tries on the emulated chip what those 17 are about, and what a computer cannot show: the
+  sleep timer's real quarter of an hour, SAVE on the chip's flash through switching off and through a power cut,
+  the pins of the screen's light and of the LEDs, who it says it is and how it sounds over USB, and the first step
+  of an update, to and from Dinghy.
+
+The platform under it is Dinghy 0.6.1, which runs on the device.
+
+What only a real FM-1 can tell: whether it installs and can be left again (the emulator runs neither the update
+loader that writes a package nor M-VAVE's own firmware to install from), how it sounds through the small speaker,
+and whether the screen really goes dark (`fm1_lcd_backlight` is the one thing SHH-1 adds to the hardware layer;
+its pin does switch in the emulator).
+
+So it is not on the [FM-1 Firmware Hub](https://thefirmwarehub.com) yet: the hub lists only what its maker has
+installed on a real FM-1, from M-VAVE's firmware and from another one, and left again. `fmhub.json` is its card
+for that day.
+
+## What it keeps, and other firmwares' data
+
+SHH-1 keeps one thing, its settings, in one 4 KiB sector of the FM-1's flash (0xFC000, where the firmwares built
+on Felucca keep their global settings). It reads nothing another firmware saved there, and its first SAVE
+replaces it: such a firmware, installed afterwards, starts from its own defaults. While it runs SHH-1 writes
+nowhere else (`tests/emu_test.py` compares the whole chip before and after a SAVE), so projects, patterns and
+samples that other firmwares keep elsewhere stay as they are.
 
 ## Build
 
@@ -61,13 +85,15 @@ backlight switch (`fm1_lcd_backlight`, the one thing SHH-1 adds to the hardware 
 tools/get_toolchain.sh              # JieLi's clang for the chip, to ~/.jieli/toolchain (once)
 ./build.sh                          # Linux, or a Mac whose Docker can mount this folder
 tools/build_in_docker.sh            # a Mac whose Docker cannot (colima): everything inside one container
-python3 tests/shh_test.py           # the 59 tests of SHH-1 itself (numpy, Pillow)
+python3 tests/shh_test.py           # the 60 tests of SHH-1 itself (numpy, Pillow)
+SHH_EMU=.../fm1-live SHH_FWSC=build/shh1.fwsc python3 tests/shh_test.py   # those on the package, on an emulated FM-1
+SHH_EMU=.../fm1-live SHH_FWSC=build/shh1.fwsc python3 tests/emu_test.py   # and what only the emulated chip shows
 sh tests/run_tests.sh               # those, and Dinghy's tests of the platform, on the package just built
 tests/run_host.sh                   # run it on this computer: build/host/shh1.wav and its screens
 python3 tools/gen_sprites.py        # redraw the pendants (firmware/gen/shh_sprites.h; rsvg-convert)
 python3 tools/demo_film.py          # film it: docs/shh-1-demo.mp4 and the pictures of this page (ffmpeg)
 python3 tools/site_assets.py        # the landing page's sounds and pictures, into ../shh (ffmpeg)
-python3 tools/site_download.py 0.2   # the landing page's download: the release package and how to install it
+python3 tools/site_download.py 0.3   # the landing page's download: the release package and how to install it
 ```
 
 Three files of the JieLi AC79 SDK go into the package (`uboot.boot`, `cfg_tool.bin`, `cfg/eq_cfg_hw.bin` of
@@ -75,7 +101,7 @@ Three files of the JieLi AC79 SDK go into the package (`uboot.boot`, `cfg_tool.b
 in `~/fw-AC79_AIoT_SDK` (a checkout), else `~/.jieli/ac79-sdk` (just the three).
 
 Install `build/shh1.fwsc` like any FM-1 firmware: `python3 tools/fm1_install.py build/shh1.fwsc`, or any of the
-web installers. Its identity is `FM-1_930` (release 0.Y: `FM-1_93Y`).
+web installers. Its identity is `FM-1_7440` (release 0.Y: `FM-1_744Y`).
 
 ## Where things are
 
@@ -83,6 +109,8 @@ web installers. Its identity is `FM-1_930` (release 0.Y: `FM-1_93Y`).
 firmware/src/shh1.c         SHH-1: the sound (the audio interrupt), the panel, the screen
 firmware/gen/shh_sprites.h  the pendants (tools/gen_sprites.py draws them)
 tests/shh_test.py           what a night with it should sound and look like
+tests/emu_test.py           the package on an emulated FM-1: real minutes, the flash, the pins, USB
+fmhub.json, docs/card.png   its card for the FM-1 Firmware Hub (the screen, as the emulated chip sends it)
 firmware/src/platform.c     Dinghy's plumbing: boot, USB, MIDI, updates, storage. Not SHH-1's
 docs/                       Dinghy's documentation of that platform (API.md, RULES.md)
 art/                        the render above (make_render.py); cut_photo.py cuts the machine out of a photograph
