@@ -8,7 +8,16 @@ the WAV it leaves (the sound as the FM-1 sends it over USB, MASTER all the way u
 
 The panel, as scripts name it: enc 0 SELECT (breath), enc 2..5 KNOB 1..4 (noise, tone, mobile, sleep);
 btn 0 OCT-, 1 OCT+, 8 HOME, 9 SAVE, 12 PLAY; keys: bit k = key k, 0 = F3 .. 26 = G5.
+
+The same nights on the package itself, run by an emulated FM-1 instead of this computer's build of shh1.c:
+
+    SHH_EMU=.../fm1-live SHH_FWSC=build/shh1-X.Y.fwsc python3 tests/shh_test.py
+
+(fm1-live of https://github.com/joakimeriksson/fm1-emu, headless; the sound is then what the chip sends to its
+converter, MASTER all the way up.) The tests that need a build of their own or the harness's log are skipped
+there: tests/emu_test.py tries those things on the package as it is.
 """
+import os
 import platform
 import re
 import subprocess
@@ -30,8 +39,77 @@ NOISE_OFF = "100 enc 2 -20"
 MOBILE_STILL = "100 enc 4 -20"
 BREATH_OFF = "100 enc 0 -20"
 
+EMU = os.environ.get("SHH_EMU")                                 # fm1-live: the nights run on the package, emulated
+PKG = Path(os.environ.get("SHH_FWSC") or ROOT / "build" / "shh1.fwsc").resolve()
+LCD = (370, 42)                                                 # the screen in fm1-live's picture of the panel, twice its size
+
 _built = {}
 _runs = {}
+_boot = []
+_nights = []
+
+
+def emulate(keys, ms, out, flash=None, env=()):
+    """fm1-live runs the package for `ms` milliseconds from the chip's reset, with `keys` its script of the panel
+    (ms:ID a button or key down, ms:ID^ up, ms:eN:CLICKS a knob, ms:mHEX MIDI in, ms:pot:N MASTER). Leaves
+    `out`.raw (the sound, s16le stereo) and `out`.panel.ppm (the panel at the end); gives what it printed."""
+    script = Path(str(out) + ".keys")
+    script.write_text(keys)
+    cmd = [EMU, "--fwsc", str(PKG), "--bench", str(ms)] + (["--flash", str(flash)] if flash else [])
+    r = subprocess.run(cmd, cwd=OUT, capture_output=True, text=True,
+                       env=dict(os.environ, FM1_BENCH_KEYS="@" + str(script), FM1_BENCH_WAV=str(out) + ".raw",
+                                FM1_BENCH_PANEL=str(out) + ".panel.ppm", **dict(env)))
+    if r.returncode or "halt" in r.stderr:
+        raise RuntimeError(f"the emulated FM-1 stopped:\n{r.stdout[-600:]}\n{r.stderr[-1200:]}")
+    return r.stdout + r.stderr
+
+
+def emu_boot():
+    """How long after its reset the emulated FM-1 starts to sound (ms): the nights' scripts count from there, as
+    this computer's harness counts from the firmware's first block of sound."""
+    if not _boot:
+        OUT.mkdir(parents=True, exist_ok=True)
+        emulate("0:pot:1023", 1000, OUT / "emu-boot")
+        _boot.append(1000 - round((OUT / "emu-boot.raw").stat().st_size / 4 * 1000 / FS))
+    return _boot[0]
+
+
+def emu_keys(script):
+    """A night's script as fm1-live takes it, the time it ends (ms) and the times it wants the screen. A knob
+    there turns as a hand turns it, a detent in 8 ms: a turn waits until that knob's last one is over (the harness
+    here turns 20 detents in no time, and scripts turn a knob down and up again 100 ms apart)."""
+    boot = emu_boot()
+    out, held, end, shots, turning = ["0:pot:1023"], 0, None, [], {}
+    for line in script.strip().splitlines():
+        t, what, *args = line.split()
+        at = int(t) + boot
+        if what == "end":
+            end = int(t)
+        elif what == "shot":
+            shots.append(int(t))
+        elif what == "enc":
+            at = max(at, turning.get(args[0], 0))
+            turning[args[0]] = at + 8 * abs(int(args[1])) + 24
+            out.append(f"{at}:e{args[0]}:{int(args[1]):+d}")
+        elif what == "btn":                                     # a tap
+            out += [f"{at}:{args[0]}", f"{at + 120}:{args[0]}^"]
+        elif what in ("btndown", "btnup"):
+            out.append(f"{at}:{args[0]}" + ("^" if what == "btnup" else ""))
+        elif what == "keys":                                    # the keys that are down from now on: bit k = key 14 + k
+            mask = int(args[0], 0)
+            out += [f"{at}:{14 + k}" + ("" if mask >> k & 1 else "^") for k in range(27) if (mask ^ held) >> k & 1]
+            held = mask
+        elif what == "midi":
+            out.append(f"{at}:m" + "".join(f"{int(a, 0):02x}" for a in args))
+        else:
+            raise ValueError(f"the emulator has no '{what}': {line}")
+    return ",".join(out), end, shots
+
+
+def emu_screen(panel):
+    """The FM-1's screen out of fm1-live's picture of the panel: 240 x 240, as the chip sent it."""
+    im = Image.open(panel).convert("RGB")
+    return im.crop((LCD[0], LCD[1], LCD[0] + 480, LCD[1] + 480)).resize((240, 240), Image.NEAREST)
 
 
 def build(defs=()):
@@ -52,7 +130,9 @@ def build(defs=()):
 class Night:
     """One run: .x the sound (frames x 2, int16 as float), .log the harness's lines, .shot(ms) a screen."""
 
-    def __init__(self, script, defs=()):
+    def __init__(self, script, defs=(), flash=None, env=()):
+        if EMU:
+            return self.emulated(script, defs, flash, env)
         exe = build(defs)
         n = len(_runs)
         self.base = OUT / f"night-{n}"
@@ -67,6 +147,27 @@ class Night:
             self.raw = w.readframes(w.getnframes())
         self.x = np.frombuffer(self.raw, dtype="<i2").reshape(-1, 2).astype(np.float64)
         self.mono = self.x.mean(axis=1)
+
+    def emulated(self, script, defs, flash, env):
+        """The same night on the package, in the emulator. A screen asked for at some time is a run of its own up
+        to that time (fm1-live shows the panel as a run ends); .screen is the screen as the night ends. `flash`:
+        the chip's flash is this file, read as the night starts if it is there and written back as it ends (what
+        SAVE keeps, kept); `env`: more of fm1-live's switches."""
+        if defs:
+            raise unittest.SkipTest("needs a build of its own: tests/emu_test.py tries it on the package as it is")
+        OUT.mkdir(parents=True, exist_ok=True)
+        _nights.append(script)
+        self.base = OUT / f"emu-{len(_nights)}"
+        keys, end, shots = emu_keys(script)
+        assert not (shots and flash), "a screen on the way is a run of its own: it would start from the flash as this one left it"
+        self.log = emulate(keys, end + emu_boot(), self.base, flash, env)
+        self.raw = Path(str(self.base) + ".raw").read_bytes()
+        self.x = np.frombuffer(self.raw, dtype="<i2").reshape(-1, 2).astype(np.float64)
+        self.mono = self.x.mean(axis=1)
+        self.screen = np.asarray(emu_screen(str(self.base) + ".panel.ppm")).astype(np.int32)
+        for t in shots:
+            emulate(keys, t + emu_boot(), f"{self.base}-{t}")
+            emu_screen(f"{self.base}-{t}.panel.ppm").save(f"{self.base}-{t}.ppm")
 
     def seg(self, t0, t1, ch=None):
         a = self.mono if ch is None else self.x[:, ch]
@@ -113,6 +214,8 @@ class Night:
 
     def logged(self, what):
         """The times (ms) of the harness's log lines that contain `what`."""
+        if EMU:
+            raise unittest.SkipTest("only this computer's harness logs that: tests/emu_test.py looks at the chip instead")
         return [int(m.group(1)) for m in re.finditer(r"^\s*(\d+) ms  (.*)$", self.log, re.M) if what in m.group(2)]
 
     def shot(self, ms):
@@ -519,6 +622,13 @@ class TheScreen(unittest.TestCase):
         on = [t for t in n.logged("backlight 1") if t >= 45000]
         self.assertEqual(len(on), 1)
         self.assertLess(on[0], 45200)
+
+    def test_lit_again_it_shows_this_moment_not_the_one_it_went_dark_with(self):
+        n = night("45000 enc 2 1\n47000 end")
+        self.assertEqual(len([t for t in n.logged("backlight 1") if t >= 45000]), 1)
+        m = re.search(r"backlight 1, (\d+) rows redrawn in the dark", n.log)
+        self.assertTrue(m, "the harness says how much of the screen was drawn before its light came back")
+        self.assertGreater(int(m[1]), 180, "the light came back over the old picture: the mobile and the words are drawn first")
 
     def test_playing_the_keys_in_the_dark_keeps_it_dark(self):
         n = night("45000 keys 0x80\n45300 keys 0\n47000 end")

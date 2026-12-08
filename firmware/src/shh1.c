@@ -463,7 +463,7 @@ static int32_t turned(uint32_t enc, uint8_t *v, int32_t lo, int32_t hi)   /* a k
 static void app_main(void)
 {
     uint32_t screen_on = 1, t_touch = 0, t_frame = 0, panel_drawn = ~0u, show = 1, t_show = 0, seen[NPENDANT] = {0};
-    uint32_t home_t0 = 0, home_done = 0, silent_t0 = 0, was_silent = 0, saved_t = 0, k;
+    uint32_t home_t0 = 0, home_done = 0, silent_t0 = 0, was_silent = 0, saved_t = 0, relit = 0, k;
 
     if (settings_load(&set, sizeof set) || set.ver != SET_VER) {
         set.ver = SET_VER; set.noise = 7; set.tone = 1; set.mobile = 4; set.timer = 0; set.breath = 3; set.oct = 0; set.pad = 0;
@@ -532,7 +532,7 @@ static void app_main(void)
         /* the screen: on for 30 s after a knob or a button, never for a key */
         if (touched) {
             t_touch = fm1_ms;
-            if (!screen_on) { screen_on = 1; panel_drawn = ~0u; t_frame = 0; fm1_lcd_backlight(1); }
+            if (!screen_on) { screen_on = 1; relit = 1; panel_drawn = ~0u; t_frame = 0; }
         } else if (screen_on && fm1_ms - t_touch >= 30000u) { screen_on = 0; fm1_lcd_backlight(0); }
         for (k = 0; k < NPENDANT; k++)           /* a chime lights its pendant */
             if (chime_n[k] != seen[k]) { seen[k] = chime_n[k]; flash_ms[k] = fm1_ms | 1u; }
@@ -547,5 +547,7 @@ static void app_main(void)
               locked << 15 | hushed << 16 | saving << 17 | show << 18 | (uint32_t)set.breath << 20 | min_left << 24 | asleep << 31;
         if (key != panel_drawn) { panel_drawn = key; draw_panel(show, min_left, asleep); }
         idle_ok = 0;
+        if (relit) { relit = 0; lcd_sync(); fm1_lcd_backlight(1); }     /* lit over this moment's picture: in the dark
+                                                                           nothing was drawn, the screen holds an old one */
     }
 }

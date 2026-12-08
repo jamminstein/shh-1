@@ -55,13 +55,16 @@ SDK_SHA256 = {
 }
 
 BOARD = "fm1"                       # fm1 (default) or smk37: BOARD env or --board
-BOARD_PREFIX = {"fm1": "FM-1_93", "smk37": "SMK-37 Pro_93"}   # identity: prefix + minor (0: a dev build)
+BOARD_PREFIX = {"fm1": "FM-1_744", "smk37": "SMK-37 Pro_93"}  # identity: prefix + minor (0: a dev build)
 BOARD_DEFS = {"fm1": [], "smk37": ["-DBOARD_SMK37=1"]}
 MODELS = {"pro": "SMK-37 Pro", "elite": "SMK-37 Elite", "mke": "MKE-P37"}   # smk37: one keyboard, three names
 DATA_FAMILY = "SHH1"                # the SMK store's owner tag (store.h): 1..7 of A-Z 0-9. Your fork: your own
 SCREEN_NAME = "SHH-1"               # the update loader's screen (FM-1, ldr_screen.c): the name and its colour (RGB565)
 SCREEN_COLOUR = 0xEF38              # the moon's cream, #ECE5C4
-PRODUCT = "FM-1_930"                # SHH-1: 93N, 930..934 were free in the hub's list (OUR_LOADER in the installer wants FM-1_9NN)
+PRODUCT = "FM-1_7440"               # SHH-1: 744N (S H H on a phone's keys). No other firmware on the Firmware Hub has one
+                                    # of these (its catalog, 2026-12-08: every FM-1_9NN is somebody's, 930 CoralFlower's and
+                                    # 93N sloopDX's, which 0.1 and 0.2 took by mistake). The update loader answers as
+                                    # ota-FM-1_900 whatever this is, so installers still resume an update that was cut off
 VERSION = None                      # APP_VER for release builds
 
 
@@ -298,7 +301,7 @@ def mmio_check():
 def main():
     global PRODUCT, VERSION, BOARD, APP_SLOT
     ap = argparse.ArgumentParser()
-    ap.add_argument("--release", metavar="X.Y", help="release build: identity FM-1_93Y, version string X.Y")
+    ap.add_argument("--release", metavar="X.Y", help="release build: identity FM-1_744Y, version string X.Y")
     ap.add_argument("--board", choices=sorted(BOARD_PREFIX), default=None,
                     help="target board: fm1 (default) or smk37 (default: $BOARD, else fm1)")
     ap.add_argument("--model", choices=sorted(MODELS), default=None,

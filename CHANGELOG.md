@@ -1,7 +1,18 @@
 # Changelog
 
-SHH-1's releases. Identity: FM-1_93Y for release 0.Y. The platform under it is Dinghy's
+SHH-1's releases. Identity: FM-1_744Y for release 0.Y (0.1 and 0.2: FM-1_93Y). The platform under it is Dinghy's
 ([its changelog](https://github.com/zvenson/dinghy/blob/main/CHANGELOG.md)).
+
+## 0.3
+
+- An identity of its own, `FM-1_7443`. 0.2 answered as `FM-1_932`, a number in sloopDX's range, so the FM-1
+  Firmware Hub and the installers that read it would have taken an FM-1 running SHH-1 for one running sloopDX.
+  The sound and the saved settings are 0.2's.
+- Fixed: a knob or button in the dark lit the screen a moment before it was drawn again, so the picture it had
+  gone dark with showed for a frame. It is drawn first now, then lit.
+- The package now runs on an emulated FM-1 as part of its tests (`tests/emu_test.py`, and `tests/shh_test.py`
+  there): the sleep timer's real minutes, SAVE through switching off and a power cut, the screen's light and the
+  LEDs, USB. Still not on a real one.
 
 ## 0.2
 

@@ -46,10 +46,11 @@ baby product or a medical device.
 
 BEFORE YOU INSTALL IT
 
-  * It has never run on a real FM-1. It is built for one and every check of the build passes; it starts, draws
-    and sounds in an FM-1 emulator; {tests} tests listen to it on a computer; and the platform under it
-    (Dinghy 0.6.1) does run on the device. But nobody has installed this yet. If you do, you are the first,
-    and you do it at your own risk.
+  * It has never run on a real FM-1. It is built for one and every check of the build passes; {tests} tests
+    listen to it on a computer; this package runs on an emulated FM-1, where its sound, its screen, the sleep
+    timer, the saved settings and its USB were tried; and the platform under it (Dinghy 0.6.1) does run on
+    the device. But an emulator cannot install a firmware, and nobody has installed this one on a real FM-1
+    yet. If you do, you are the first, and you do it at your own risk.
   * It takes the place of the firmware that is on the FM-1 now. To go back, install that firmware again the
     same way: have its package at hand before you start.
   * If it does not start: the platform's notes (docs/RULES.md in the source) say that an FM-1 whose firmware

@@ -80,7 +80,16 @@ static uint64_t host_lit_ever;                  /* every LED that was lit at som
 static void fm1_led_key(uint32_t id, int on) { if (on) host_leds |= (uint64_t)1 << id, host_lit_ever |= (uint64_t)1 << id; else host_leds &= ~((uint64_t)1 << id); }
 static uint64_t host_glow;                      /* the dim layer (not in the film log) */
 static void fm1_led_key_glow(uint32_t id, int on) { if (on) host_glow |= (uint64_t)1 << id, host_lit_ever |= (uint64_t)1 << id; else host_glow &= ~((uint64_t)1 << id); }
-static void fm1_lcd_backlight(int on) { printf("%6u ms  backlight %d\n", fm1_ms, on ? 1 : 0); }   /* (hal/fm1_lcd_hw.h) */
+static uint8_t host_dark, host_dark_row[240];   /* the screen's light is off; the rows drawn since it went off */
+static void host_drawn(uint32_t y, uint32_t h) { for (; host_dark && h && y < 240u; y++, h--) host_dark_row[y] = 1; }
+static void fm1_lcd_backlight(int on)           /* (hal/fm1_lcd_hw.h) lit again: over a fresh picture, or the old one? */
+{
+    uint32_t y, rows = 0;
+    for (y = 0; y < 240u; y++) rows += host_dark_row[y], host_dark_row[y] = 0;
+    if (on && host_dark) printf("%6u ms  backlight 1, %u rows redrawn in the dark\n", fm1_ms, rows);
+    else printf("%6u ms  backlight %d\n", fm1_ms, on ? 1 : 0);
+    host_dark = !on;
+}
 
 /* the screen: 240 x 240 RGB565, as the ST7789 gets it (gfx.c sends the bytes swapped) */
 static uint16_t fb[240 * 240];
@@ -88,6 +97,7 @@ static void lcd_sync(void) {}
 static void lcd_fill(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint16_t c)
 {
     uint32_t i, j;
+    host_drawn(y, h);
     for (j = y; j < y + h && j < 240u; j++)
         for (i = x; i < x + w && i < 240u; i++)
             fb[j * 240u + i] = c;
@@ -95,6 +105,7 @@ static void lcd_fill(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint16_t c)
 static void lcd_blit(uint32_t x, uint32_t y, uint32_t w, uint32_t h, const uint16_t *px)
 {
     uint32_t i, j;
+    host_drawn(y, h);
     for (j = 0; j < h; j++)
         for (i = 0; i < w; i++)
             if (x + i < 240u && y + j < 240u) {
