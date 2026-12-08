@@ -7,14 +7,12 @@ firmware itself so the page cannot drift from the machine:
     sound/notes.flac                 the five bells and the sixteen bars, one after the other
     sound/sounds.json                where each is in those files, and the mobile's paces
     img/{star,teddy,moon,duck,cloud}.svg   the pendants (the drawings of tools/gen_sprites.py)
-    img/shh-1.webp, img/shh-1-900.webp, img/og.jpg   the render with the screen as it is now, and its controls
-                                     named for what they do here (art/make_render.py --site): on the page
-                                     SHH-1 is a white noise machine and nothing else
     img/shh-1-float.webp, img/shh-1-float-1000.webp   the real machine, afloat with no background: the page's own
                                      src/machine.png (a photograph of one, cut out by art/cut_photo.py) with
                                      the screen as it is now on its display
+    img/og.jpg                       the same on the page's sky, for where the page is linked
 
-    python3 tools/site_assets.py [--out ../shh]       (needs numpy, Pillow, cc, ffmpeg, Google Chrome)
+    python3 tools/site_assets.py [--out ../shh]       (needs numpy, Pillow, cc, ffmpeg)
 """
 import argparse
 import json
@@ -26,7 +24,7 @@ import wave
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
@@ -38,7 +36,7 @@ TONES = ["shh", "soft", "rain", "deep"]             # KNOB 2, in its order; it s
 BELL_KEYS = [13, 3, 5, 8, 10]                       # the black keys that ring A5 C5 D5 E5 G5: star teddy moon duck cloud
 BAR_KEYS = [0, 2, 4, 6, 7, 9, 11, 12, 14, 16, 18, 19, 21, 23, 24, 26]
 BAR_NAMES = ["G3", "A3", "C4", "D4", "E4", "G4", "A4", "C5", "D5", "E5", "G5", "A5", "C6", "D6", "E6", "G6"]
-CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+SKY = (168, 198, 224)                               # the page's sky, and the screen's (--sky in the page's style.css)
 
 
 def numbers(name):
@@ -132,25 +130,6 @@ def notes(exe, work, out):
     return {"bells": where[:5], "bars": bars}, float(np.abs(mono).max())
 
 
-def drawn(work, name, size):
-    """art/make_render.py's drawing as the page shows it (--site), at twice its size: drawn by headless Chrome, as
-    art/shh-1-render.png was. Returns the PNG's path."""
-    svg, png = (work / f"{name}.svg").resolve(), (work / f"{name}.png").resolve()
-    subprocess.run([sys.executable, str(ROOT / "art" / "make_render.py"), str(svg), "--site"], check=True,
-                   capture_output=True)
-    subprocess.run([CHROME, "--headless=new", "--disable-gpu", "--hide-scrollbars", "--force-device-scale-factor=2",
-                    f"--window-size={size[0]},{size[1]}", f"--screenshot={png}", svg.as_uri()], check=True,
-                   capture_output=True)
-    return png
-
-
-def lit(screen):
-    """The firmware's screen (240 x 240) as the glass shows it: five times the size, a rim of sky around it."""
-    glass = Image.new("RGB", (1220, 1220), screen.getpixel((0, 0)))
-    glass.paste(screen.resize((1200, 1200), Image.NEAREST), (10, 10))
-    return glass
-
-
 def mockup(out, screen):
     """The real machine, afloat: the page's src/machine.png is a photograph of one with nothing behind it and its
     display black (art/cut_photo.py made it, and wrote where the display is into the file). The screen goes there."""
@@ -161,6 +140,10 @@ def mockup(out, screen):
     for name, width in (("shh-1-float.webp", im.width), ("shh-1-float-1000.webp", 1000)):
         small = im.resize((width, round(im.height * width / im.width)), Image.LANCZOS)
         small.save(out / "img" / name, quality=88, method=6)
+    card = Image.new("RGBA", (1200, 630), (*SKY, 255))   # for a link's preview: the machine on the sky
+    small = im.resize((880, round(im.height * 880 / im.width)), Image.LANCZOS)
+    card.alpha_composite(small, ((1200 - small.width) // 2, (630 - small.height) // 2))
+    card.convert("RGB").save(out / "img" / "og.jpg", quality=88)
     return im.size                                       # (what the page should say the picture measures)
 
 
@@ -169,21 +152,8 @@ def pictures(exe, work, out):
         x, y, w, h = (float(v) for v in viewbox.split())
         (out / "img" / f"{name}.svg").write_text(
             f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{viewbox}" width="{w:g}" height="{h:g}">{body}</svg>\n')
-    # the render's glass is 1220 px at (1116, 340); the screen goes in at 5x
     play(exe, work, "screen", "100 enc 4 -20\n6000 shot\n6500 end")
     screen = Image.open(work / "screen-6000.ppm").convert("RGB")
-    im = Image.open(drawn(work, "render-site", (1800, 1300))).convert("RGB")
-    assert im.size == (3600, 2600), im.size
-    glass = lit(screen)
-    mask = Image.new("L", glass.size, 0)
-    ImageDraw.Draw(mask).rounded_rectangle((0, 0, 1219, 1219), 16, fill=255)
-    im.paste(glass, (1116, 340), mask)
-    im.resize((1800, 1300), Image.LANCZOS).save(out / "img" / "shh-1.webp", quality=86, method=6)
-    im.resize((900, 650), Image.LANCZOS).save(out / "img" / "shh-1-900.webp", quality=84, method=6)
-    card = Image.new("RGB", (1200, 630), im.getpixel((8, 8)))
-    small = im.resize((872, 630), Image.LANCZOS)
-    card.paste(small, ((1200 - 872) // 2, 0))
-    card.save(out / "img" / "og.jpg", quality=88)
     print("the floating one measures", mockup(out, screen))
     return [name for name, *_ in gen_sprites.PENDANTS]
 
