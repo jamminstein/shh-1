@@ -65,6 +65,7 @@ tests/run_host.sh                   # run it on this computer: build/host/shh1.w
 python3 tools/gen_sprites.py        # redraw the pendants (firmware/gen/shh_sprites.h; rsvg-convert)
 python3 tools/demo_film.py          # film it: docs/shh-1-demo.mp4 and the pictures of this page (ffmpeg)
 python3 tools/site_assets.py        # the landing page's sounds and pictures, into ../shh (ffmpeg, Chrome, Blender)
+python3 tools/site_download.py 0.2   # the landing page's download: the release package and this source, together
 ```
 
 Three files of the JieLi AC79 SDK go into the package (`uboot.boot`, `cfg_tool.bin`, `cfg/eq_cfg_hw.bin` of
